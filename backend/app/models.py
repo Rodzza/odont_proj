@@ -153,6 +153,23 @@ class Anexo(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, index=True)
 
 
+class Periodontograma(Base):
+    """Exame periodontal datado: 6 sítios por dente (PS, margem, sangramento, supuração, placa), mobilidade e furca.
+    Vários por paciente, para comparar a evolução entre exames."""
+
+    __tablename__ = "periodontograma"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clinica_id: Mapped[int] = mapped_column(ForeignKey("clinica.id"), index=True)
+    paciente_id: Mapped[int] = mapped_column(ForeignKey("paciente.id"), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
+    data: Mapped[date] = mapped_column(Date)
+    dentes: Mapped[str] = mapped_column(Text, default="{}")  # JSON validado em schemas.PeriodontogramaIn
+    observacao: Mapped[str | None] = mapped_column(Text)
+    arquivado: Mapped[bool] = mapped_column(Boolean, default=False)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
 # ---------- Fase 3: financeiro ----------
 # Valores sempre em centavos (inteiros): nada de float com dinheiro.
 
