@@ -234,6 +234,84 @@ class DenteOut(DenteIn):
     numero: int
 
 
+# ---------- Periodontograma ----------
+# Margem gengival (MG) medida da junção cemento-esmalte (JCE) até a margem: positiva = recessão (margem
+# abaixo da JCE), negativa = margem acima da JCE (aumento gengival). Nível de inserção clínica (NIC) = PS + MG.
+
+SITIOS = ("DV", "V", "MV", "DL", "L", "ML")
+FACES_FURCA = ("V", "L", "M", "D")
+
+
+class SitioPerio(BaseModel):
+    ps: int | None = Field(default=None, ge=0, le=20)
+    mg: int | None = Field(default=None, ge=-15, le=20)
+    sangramento: bool = False
+    supuracao: bool = False
+    placa: bool = False
+
+
+class DentePerio(BaseModel):
+    ausente: bool = False
+    implante: bool = False
+    mobilidade: int | None = Field(default=None, ge=0, le=3)
+    furca: dict[str, int] = Field(default_factory=dict)
+    sitios: dict[str, SitioPerio] = Field(default_factory=dict)
+
+    @field_validator("furca")
+    @classmethod
+    def _furca(cls, v: dict[str, int]) -> dict[str, int]:
+        for f, g in v.items():
+            if f not in FACES_FURCA or g not in (0, 1, 2, 3):
+                raise ValueError(f"Furca inválida: {f}={g}")
+        return v
+
+    @field_validator("sitios")
+    @classmethod
+    def _sitios(cls, v: dict[str, SitioPerio]) -> dict[str, SitioPerio]:
+        for s in v:
+            if s not in SITIOS:
+                raise ValueError(f"Sítio inválido: {s}")
+        return v
+
+
+class PeriodontogramaIn(BaseModel):
+    data: date
+    observacao: str | None = Field(default=None, max_length=2000)
+    dentes: dict[int, DentePerio] = Field(default_factory=dict)
+
+    @field_validator("dentes")
+    @classmethod
+    def _dentes(cls, v: dict[int, DentePerio]) -> dict[int, DentePerio]:
+        for n in v:
+            if n not in PERMANENTES:
+                raise ValueError(f"Dente {n} não faz parte do periodontograma (dentição permanente, FDI).")
+        return v
+
+
+class PeriodontogramaNovo(BaseModel):
+    data: date | None = None
+
+
+class ResumoPerio(BaseModel):
+    dentes_presentes: int
+    sitios: int
+    sangramento_pct: float
+    placa_pct: float
+    supuracao: int
+    ps_media: float | None
+    nic_medio: float | None
+    ps_4_5: int
+    ps_6_mais: int
+
+
+class PeriodontogramaOut(PeriodontogramaIn):
+    id: int
+    autor: str
+    resumo: ResumoPerio
+    criado_em: Momento
+    atualizado_em: Momento
+
+
 class AnexoOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int

@@ -6,13 +6,15 @@ import { Anexos } from './Anexos';
 import { ConsultaForm } from './ConsultaForm';
 import { Odontograma } from './Odontograma';
 import { Orcamentos } from './Orcamentos';
+import { Periodontograma } from './Periodontograma';
 import { Tratamentos } from './Tratamentos';
 
-type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'orcamentos' | 'tratamentos' | 'anexos';
+type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'orcamentos' | 'tratamentos' | 'anexos';
 const ABAS: { id: AbaFicha; rotulo: string }[] = [
   { id: 'dados', rotulo: 'Dados' },
   { id: 'anamnese', rotulo: 'Anamnese' },
   { id: 'odontograma', rotulo: 'Odontograma' },
+  { id: 'periodontograma', rotulo: 'Periodontograma' },
   { id: 'orcamentos', rotulo: 'Orçamentos' },
   { id: 'tratamentos', rotulo: 'Tratamentos' },
   { id: 'anexos', rotulo: 'Anexos' },
@@ -207,6 +209,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
 
       {aba === 'anamnese' && <Anamnese pacienteId={p.id} onSalvo={(a) => setAlertas(a.alertas ?? [])} />}
       {aba === 'odontograma' && <Odontograma pacienteId={p.id} />}
+      {aba === 'periodontograma' && <Periodontograma pacienteId={p.id} />}
       {aba === 'orcamentos' && <Orcamentos pacienteId={p.id} />}
       {aba === 'tratamentos' && <Tratamentos pacienteId={p.id} />}
       {aba === 'anexos' && <Anexos pacienteId={p.id} />}

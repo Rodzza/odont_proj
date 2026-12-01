@@ -374,3 +374,60 @@ iframe.anexo-ver { height: 75vh; background: var(--branco); }
 .anat--implante .anat-implante { fill: var(--jaleco-claro); stroke: var(--jaleco); }
 .anat-canal { stroke: #7b4bb7; stroke-width: 3.5; stroke-linecap: round; fill: none; }
 .dente--sel .anat-coroa { stroke: var(--jaleco); stroke-width: 2; }
+
+/* Periodontograma */
+.perio { --placa: #3f6cb0; --pus: #c98d12; }
+.perio-novo { min-height: 38px; padding: 0 16px; }
+.perio-cabecalho { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; margin: 4px 0 6px; }
+.perio-cabecalho .campo { margin: 0; }
+.perio-cabecalho p { margin: 0 0 10px; }
+.perio-indices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 18px; }
+.perio-indice { margin: 0; padding: 10px 12px; background: var(--branco); border-radius: var(--raio-sm); box-shadow: inset 0 0 0 1.5px var(--linha); }
+.perio-indice dt { font-size: 0.8rem; color: var(--cinza); }
+.perio-indice dd { margin: 2px 0 0; font-weight: 700; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.perio-indice--alerta { box-shadow: inset 0 0 0 1.5px var(--gengiva); background: var(--gengiva-claro); }
+.perio-bloco { margin-bottom: 16px; }
+.perio-titulo { font-size: 0.95rem; margin: 0 0 6px; color: var(--jaleco); }
+.perio-rolagem { overflow-x: auto; background: var(--branco); border-radius: var(--raio); box-shadow: inset 0 0 0 1.5px var(--linha); }
+.perio-tabela { border-collapse: collapse; table-layout: fixed; width: max-content; min-width: 100%; font-variant-numeric: tabular-nums; }
+.perio-tabela col { width: 22px; }
+.perio-tabela col.perio-col-rotulo { width: 128px; }
+.perio-tabela th[scope='row'] { position: sticky; left: 0; z-index: 1; background: var(--branco); text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--cinza); padding: 0 8px; white-space: nowrap; border-right: 1.5px solid var(--linha); }
+.perio-tabela td { height: 26px; padding: 0; text-align: center; border-bottom: 1px solid #edf2f1; }
+.perio-tabela td:nth-child(3n + 1) { border-right: 1px solid var(--linha); }
+.perio-tabela td[colspan] { border-right: 1px solid var(--linha); }
+.perio-num { font-size: 0.85rem; padding: 6px 0 4px; border-right: 1px solid var(--linha); border-bottom: 1.5px solid var(--linha); }
+.perio-imp { font-size: 0.65rem; color: var(--jaleco); font-weight: 600; }
+.perio-aus { background: repeating-linear-gradient(-45deg, #f2f5f4 0 5px, #fbfcfc 5px 10px); color: #a9b5b3; }
+.perio-par { white-space: nowrap; }
+.perio-tag, .perio-grau { min-width: 24px; height: 22px; margin: 0 1px; padding: 0 3px; border: 1px solid var(--linha); border-radius: 6px; background: var(--branco); font-size: 0.72rem; font-weight: 600; color: var(--cinza); cursor: pointer; }
+.perio-tag[aria-pressed='true'] { background: var(--jaleco); border-color: var(--jaleco); color: var(--branco); }
+.perio-tag:disabled { opacity: 0.35; cursor: default; }
+.perio-ponto { display: inline-block; width: 14px; height: 14px; padding: 0; border-radius: 99px; border: 1.5px solid #c3cfcd; background: var(--branco); cursor: pointer; vertical-align: middle; }
+.perio-ponto--sangramento[aria-pressed='true'], .perio-ponto--sangramento.on { background: var(--gengiva); border-color: var(--gengiva); }
+.perio-ponto--supuracao[aria-pressed='true'], .perio-ponto--supuracao.on { background: var(--pus); border-color: var(--pus); }
+.perio-ponto--placa[aria-pressed='true'], .perio-ponto--placa.on { background: var(--placa); border-color: var(--placa); }
+.perio-mm { width: 100%; height: 25px; padding: 0; border: 0; background: transparent; text-align: center; font-size: 0.85rem; }
+.perio-mm:focus { background: var(--jaleco-claro); outline: 2px solid var(--jaleco); outline-offset: -2px; }
+.perio-mm:disabled { cursor: default; }
+.perio-ps4 { color: #9a5b00; font-weight: 700; background: #fdf3e1; }
+.perio-ps6 { color: #a3324c; font-weight: 700; background: var(--gengiva-claro); }
+.perio-nic { font-size: 0.8rem; color: var(--cinza); }
+.perio-linha-nic td { background: var(--porcelana); }
+.perio-cel-grafico { height: auto !important; padding: 0 !important; }
+.perio-rot-grafico { vertical-align: middle; }
+.perio-grafico { display: block; width: 100%; height: 92px; }
+.pg-grade { stroke: #edf2f1; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pg-divisa { stroke: var(--linha); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pg-ausente { fill: #f2f5f4; }
+.pg-jce { stroke: var(--cinza); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.pg-bolsa { fill: color-mix(in srgb, var(--gengiva) 22%, transparent); }
+.pg-margem { fill: none; stroke: var(--gengiva); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.pg-fundo { fill: none; stroke: var(--jaleco); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.perio-legenda p { margin: 6px 0; }
+.perio-chaves { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.perio-chaves span { display: inline-flex; align-items: center; gap: 6px; }
+.pg-k { display: inline-block; width: 18px; height: 0; border-top: 2px solid; }
+.pg-k--margem { border-color: var(--gengiva); }
+.pg-k--fundo { border-color: var(--jaleco); }
+.pg-k--jce { border-top-style: dashed; border-color: var(--cinza); }
