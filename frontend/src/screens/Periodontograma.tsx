@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { api } from '../lib/api';
+import { desenhoDente } from '../lib/dentePerio';
 import { ehSuperior } from '../lib/odontograma';
 import {
   INFERIOR,
@@ -92,13 +93,14 @@ function CampoMm({ valor, rotulo, negativo, desativado, classe, onMudar }: {
 }
 
 const W = 66; // largura de um dente no gráfico (3 sítios de 22)
-const K = 4.5; // unidades por mm
+const K = 5; // unidades por mm
 
-/** Gráfico da face: linha da JCE, margem gengival e fundo da bolsa. Raiz para cima na arcada superior. */
+/** Gráfico da face: dentes desenhados (coroa e raízes) sobre a grade em mm, linha da JCE, margem gengival e fundo da bolsa.
+ *  Raiz para cima na arcada superior. */
 function Grafico({ dentes, numeros, lado }: { dentes: Dentes; numeros: number[]; lado: Lado }) {
   const sup = ehSuperior(numeros[0]!);
-  const altura = 92;
-  const jce = sup ? 66 : 26;
+  const altura = 154; // 18 mm de raiz + 11,5 mm de coroa
+  const jce = sup ? 93 : 60.5;
   const y = (mm: number) => (sup ? jce - mm * K : jce + mm * K);
   const margem: { x: number; y: number }[][] = [];
   const fundo: { x: number; y: number }[][] = [];
@@ -125,19 +127,26 @@ function Grafico({ dentes, numeros, lado }: { dentes: Dentes; numeros: number[];
   });
   fecha();
   const pts = (l: { x: number; y: number }[]) => l.map((p) => `${p.x},${p.y}`).join(' ');
-  const grade = Array.from({ length: 7 }, (_, k) => (k - 1) * 2).filter((mm) => mm !== 0);
+  const grade = Array.from({ length: 30 }, (_, k) => k - 11).filter((mm) => mm !== 0);
 
   return (
     <svg className="perio-grafico" viewBox={`0 0 ${numeros.length * W} ${altura}`} preserveAspectRatio="none" aria-hidden="true">
+      {numeros.map((n, i) => {
+        const d = dentes[n];
+        const des = desenhoDente(n, i * W + W / 2, y, !!d?.implante);
+        return (
+          <g key={n} className={`pg-dente${d?.ausente ? ' pg-dente--ausente' : ''}${des.implante ? ' pg-dente--implante' : ''}`}>
+            {des.raizes.map((r, k) => (
+              <path key={k} className="pg-raiz" d={r} />
+            ))}
+            <path className="pg-coroa" d={des.coroa} />
+          </g>
+        );
+      })}
       {grade.map((mm) => (
-        <line key={mm} className="pg-grade" x1={0} x2={numeros.length * W} y1={y(mm)} y2={y(mm)} />
+        <line key={mm} className={mm % 5 ? 'pg-grade' : 'pg-grade pg-grade--5'} x1={0} x2={numeros.length * W} y1={y(mm)} y2={y(mm)} />
       ))}
-      {numeros.map((n, i) => (
-        <g key={n}>
-          {i > 0 && <line className="pg-divisa" x1={i * W} x2={i * W} y1={0} y2={altura} />}
-          {dentes[n]?.ausente && <rect className="pg-ausente" x={i * W + 2} y={2} width={W - 4} height={altura - 4} />}
-        </g>
-      ))}
+      {numeros.map((n, i) => (i > 0 ? <line key={n} className="pg-divisa" x1={i * W} x2={i * W} y1={0} y2={altura} /> : null))}
       <line className="pg-jce" x1={0} x2={numeros.length * W} y1={jce} y2={jce} />
       {margem.map((m, k) => (
         <g key={k}>

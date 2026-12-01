@@ -416,10 +416,14 @@ iframe.anexo-ver { height: 75vh; background: var(--branco); }
 .perio-linha-nic td { background: var(--porcelana); }
 .perio-cel-grafico { height: auto !important; padding: 0 !important; }
 .perio-rot-grafico { vertical-align: middle; }
-.perio-grafico { display: block; width: 100%; height: 92px; }
-.pg-grade { stroke: #edf2f1; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.perio-grafico { display: block; width: 100%; height: 154px; }
+.pg-grade { stroke: #9fb0ad; stroke-opacity: 0.28; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pg-grade--5 { stroke-opacity: 0.5; }
+.pg-raiz, .pg-coroa { fill: var(--branco); stroke: #55625f; stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pg-raiz { fill: #fbfaf6; }
+.pg-dente--implante .pg-raiz { fill: #dfe5e4; stroke: #6d7c7a; }
+.pg-dente--ausente .pg-raiz, .pg-dente--ausente .pg-coroa { fill: none; stroke: #c3cdcb; stroke-dasharray: 3 3; }
 .pg-divisa { stroke: var(--linha); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.pg-ausente { fill: #f2f5f4; }
 .pg-jce { stroke: var(--cinza); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .pg-bolsa { fill: color-mix(in srgb, var(--gengiva) 22%, transparent); }
 .pg-margem { fill: none; stroke: var(--gengiva); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
