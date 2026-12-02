@@ -11,6 +11,8 @@ def criar_app() -> FastAPI:
     cfg = settings()
     if not cfg.secret_key or (cfg.ambiente == "prod" and len(cfg.secret_key) < 32):
         raise RuntimeError("Defina SECRET_KEY (32+ caracteres em produção) antes de subir o servidor.")
+    if cfg.armazenamento == "supabase" and not (cfg.supabase_url and cfg.supabase_service_key):
+        raise RuntimeError("ARMAZENAMENTO=supabase exige SUPABASE_URL e SUPABASE_SERVICE_KEY.")
 
     app = FastAPI(title=f"{cfg.app_name} API", docs_url=None if cfg.ambiente == "prod" else "/docs", redoc_url=None)
     app.add_middleware(

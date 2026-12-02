@@ -50,6 +50,12 @@ Prontuário é dado de saúde (dado sensível na LGPD). Desde a primeira versão
 - trilha de auditoria de acessos e alterações
 - paciente não pode ser apagado pela API: a Lei 13.787/2018 exige guarda do prontuário por no mínimo 20 anos
 
+**Anexos (raio-X, fotos) — dado sensível:** em produção, guarde num bucket **privado** do Supabase
+Storage (`ARMAZENAMENTO=supabase` + `SUPABASE_URL`/`SUPABASE_BUCKET`/`SUPABASE_SERVICE_KEY`), na mesma
+região do banco (SP). O arquivo nunca tem link público: só o backend grava e lê, com a `service_role`
+key (que fica só no servidor), e cada abertura passa pela API com login e auditoria. O disco do Render
+é efêmero e não deve guardar prontuário. Em desenvolvimento, `ARMAZENAMENTO=disco` (padrão).
+
 **Deploy (Render):** suba a API atrás do proxy com `uvicorn app.main:app --proxy-headers --forwarded-allow-ips="*"` para que o IP do cliente chegue correto. O freio de login fica em memória — serve para **uma** instância; com mais de uma, mover para um store compartilhado (tabela no Postgres ou Redis).
 
 ## Rodando localmente
