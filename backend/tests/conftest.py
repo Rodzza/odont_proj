@@ -25,7 +25,7 @@ SENHA = "SenhaForte123"
 def banco_limpo():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    limite_login._falhas.clear()
+    limite_login.reset()
     yield
 
 
