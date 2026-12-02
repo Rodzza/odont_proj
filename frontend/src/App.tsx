@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
+import { api, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
 import { Agenda } from './screens/Agenda';
 import { Financeiro } from './screens/Financeiro';
 import { Login } from './screens/Login';
@@ -35,6 +35,8 @@ export function App() {
   }
 
   const sair = () => {
+    // Invalida a sessão no servidor (um token copiado para de valer); segue mesmo se a rede falhar.
+    void api('/auth/logout', { method: 'POST' }).catch(() => {});
     salvarSessao(null);
     setSessao(null);
   };

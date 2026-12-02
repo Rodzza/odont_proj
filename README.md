@@ -43,9 +43,14 @@ Prontuário é dado de saúde (dado sensível na LGPD). Desde a primeira versão
 
 - toda tabela de negócio tem `clinica_id`, e um consultório nunca enxerga dado de outro (testado)
 - senhas com Argon2; segredos só em variáveis de ambiente; servidor recusa subir sem `SECRET_KEY`
-- respostas com `Cache-Control: no-store`, `X-Frame-Options: DENY` e CORS restrito ao site
+- respostas com `Cache-Control: no-store`, `X-Frame-Options: DENY`, `HSTS`, `Content-Security-Policy`, `Permissions-Policy` e CORS restrito ao site
+- limite de tamanho de requisição (corta corpo gigante antes de qualquer parsing ou login)
+- freio de força bruta no login em três frentes (e-mail+IP, e-mail e IP) contra ataque direcionado, giro de IP e password spraying
+- sessão revogável no servidor: sair ou trocar a senha invalida os tokens já emitidos (um token roubado para de valer)
 - trilha de auditoria de acessos e alterações
 - paciente não pode ser apagado pela API: a Lei 13.787/2018 exige guarda do prontuário por no mínimo 20 anos
+
+**Deploy (Render):** suba a API atrás do proxy com `uvicorn app.main:app --proxy-headers --forwarded-allow-ips="*"` para que o IP do cliente chegue correto. O freio de login fica em memória — serve para **uma** instância; com mais de uma, mover para um store compartilhado (tabela no Postgres ou Redis).
 
 ## Rodando localmente
 

@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # Endereço(s) do frontend, separados por vírgula, para o CORS.
     frontend_url: str = "http://localhost:5173"
     ambiente: str = "dev"  # dev | prod
+    # Atrás de um proxy confiável (ex.: Render), lê o IP real do X-Forwarded-For para o limite de
+    # tentativas de login. Ligado sozinho em produção; em dev não há proxy.
+    confiar_proxy: bool | None = None
     # Pasta dos anexos (raio-X, fotos). Fora da pasta pública; só a API lê.
     pasta_anexos: str = "./anexos"
     anexo_max_mb: int = 10
@@ -22,6 +25,10 @@ class Settings(BaseSettings):
     @property
     def origens(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.frontend_url.split(",") if o.strip()]
+
+    @property
+    def atras_de_proxy(self) -> bool:
+        return self.ambiente == "prod" if self.confiar_proxy is None else self.confiar_proxy
 
 
 @lru_cache
