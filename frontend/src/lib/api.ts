@@ -174,3 +174,93 @@ export interface Tratamento {
   feito_em: string | null;
   criado_em: string;
 }
+
+// Gestão: painel do mês, despesas, materiais (centavos)
+export type CategoriaDespesa = 'aluguel' | 'pessoal' | 'material' | 'laboratorio' | 'contas' | 'impostos' | 'equipamento' | 'marketing' | 'outros';
+export interface Despesa {
+  id: number;
+  descricao: string;
+  categoria: CategoriaDespesa;
+  valor: number;
+  data: string;
+  recorrente: boolean;
+  encerrada_em: string | null;
+}
+export type DespesaIn = Omit<Despesa, 'id' | 'encerrada_em'>;
+export interface Material {
+  id: number;
+  nome: string;
+  unidade: string;
+  custo: number;
+  estoque: number;
+  estoque_minimo: number;
+  ativo: boolean;
+}
+export interface FichaItem {
+  material_id: number;
+  quantidade: number;
+  nome: string;
+  unidade: string;
+  custo: number;
+}
+export type OrigemValor = 'definido' | 'tabela' | 'orcamento' | 'sem_preco';
+export interface ValorConsulta {
+  consulta_id: number;
+  procedimento_id: number | null;
+  valor: number;
+  origem: OrigemValor;
+  pago_em: string | null;
+  forma: string | null;
+}
+export interface ConsultaPainel {
+  id: number;
+  inicio: string;
+  paciente_nome: string;
+  procedimento: string | null;
+  status: Status;
+  valor: number;
+  origem: OrigemValor;
+  custo_material: number;
+  pago_em: string | null;
+}
+export interface MaterialComprar {
+  material_id: number;
+  nome: string;
+  unidade: string;
+  estoque: number;
+  estoque_minimo: number;
+  consumo_previsto: number;
+  comprar: number;
+  custo_estimado: number;
+}
+export interface PrecoViavel {
+  procedimento_id: number;
+  nome: string;
+  valor: number;
+  custo_material: number;
+  custo_fixo: number;
+  minimo: number;
+  sugerido: number;
+  margem_atual: number | null;
+  tem_ficha: boolean;
+}
+export interface PainelMes {
+  mes: string;
+  recebido: number;
+  recebido_parcelas: number;
+  recebido_consultas: number;
+  a_receber_parcelas: number;
+  a_receber_consultas: number;
+  previsao: number;
+  pode_entrar: number;
+  despesas: number;
+  despesas_fixas: number;
+  despesas_por_categoria: Record<string, number>;
+  saldo_previsto: number;
+  material_previsto: number;
+  atendimentos_base: number;
+  margem: number;
+  consultas: ConsultaPainel[];
+  comprar: MaterialComprar[];
+  precos: PrecoViavel[];
+}

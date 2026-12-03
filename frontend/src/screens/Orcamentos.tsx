@@ -389,7 +389,7 @@ function Aprovar({ orc, onFechar, onFeito }: { orc: Orcamento; onFechar: () => v
   );
 }
 
-function FormaPagamento({ valor, onMudar }: { valor: string; onMudar: (f: string) => void }) {
+export function FormaPagamento({ valor, onMudar }: { valor: string; onMudar: (f: string) => void }) {
   return (
     <div className="campo">
       <span>Forma de pagamento</span>
