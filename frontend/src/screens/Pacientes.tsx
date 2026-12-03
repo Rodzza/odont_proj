@@ -6,15 +6,19 @@ import { Anexos } from './Anexos';
 import { ConsultaForm } from './ConsultaForm';
 import { Odontograma } from './Odontograma';
 import { Orcamentos } from './Orcamentos';
+import { Ortodontia } from './Ortodontia';
+import { useModulos } from '../lib/modulos';
 import { Periodontograma } from './Periodontograma';
 import { Tratamentos } from './Tratamentos';
 
-type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'orcamentos' | 'tratamentos' | 'anexos';
-const ABAS: { id: AbaFicha; rotulo: string }[] = [
+type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'ortodontia' | 'orcamentos' | 'tratamentos' | 'anexos';
+// Abas com `modulo` só aparecem se a clínica tiver a especialidade liberada.
+const ABAS: { id: AbaFicha; rotulo: string; modulo?: string }[] = [
   { id: 'dados', rotulo: 'Dados' },
   { id: 'anamnese', rotulo: 'Anamnese' },
   { id: 'odontograma', rotulo: 'Odontograma' },
   { id: 'periodontograma', rotulo: 'Periodontograma' },
+  { id: 'ortodontia', rotulo: 'Ortodontia', modulo: 'orto' },
   { id: 'orcamentos', rotulo: 'Orçamentos' },
   { id: 'tratamentos', rotulo: 'Tratamentos' },
   { id: 'anexos', rotulo: 'Anexos' },
@@ -121,6 +125,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
   const [marcando, setMarcando] = useState(false);
   const [aba, setAba] = useState<AbaFicha>('dados');
   const [alertas, setAlertas] = useState<string[]>([]);
+  const modulos = useModulos();
 
   const carregar = useCallback(async () => {
     try {
@@ -200,7 +205,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
       )}
 
       <div className="abas" role="tablist" aria-label="Prontuário">
-        {ABAS.map((a) => (
+        {ABAS.filter((a) => !a.modulo || modulos.includes(a.modulo)).map((a) => (
           <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} className="aba" onClick={() => setAba(a.id)}>
             {a.rotulo}
           </button>
@@ -210,6 +215,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
       {aba === 'anamnese' && <Anamnese pacienteId={p.id} onSalvo={(a) => setAlertas(a.alertas ?? [])} />}
       {aba === 'odontograma' && <Odontograma pacienteId={p.id} />}
       {aba === 'periodontograma' && <Periodontograma pacienteId={p.id} />}
+      {aba === 'ortodontia' && modulos.includes('orto') && <Ortodontia pacienteId={p.id} />}
       {aba === 'orcamentos' && <Orcamentos pacienteId={p.id} />}
       {aba === 'tratamentos' && <Tratamentos pacienteId={p.id} />}
       {aba === 'anexos' && <Anexos pacienteId={p.id} />}
