@@ -435,3 +435,8 @@ iframe.anexo-ver { height: 75vh; background: var(--branco); }
 .pg-k--margem { border-color: var(--gengiva); }
 .pg-k--fundo { border-color: var(--jaleco); }
 .pg-k--jce { border-top-style: dashed; border-color: var(--cinza); }
+
+/* Ortodontia (módulo pago) */
+.ortodontia { display: grid; gap: 16px; }
+.cartao-orto { background: var(--branco); border: 1px solid var(--linha); border-radius: 12px; padding: 16px; display: grid; gap: 10px; }
+.cartao-orto h3 { margin: 0; font-size: 1.05rem; }

@@ -3,7 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import Base, engine
-from .routers import auth, consultas, financeiro, pacientes, periodontograma, prontuario
+from . import models_especialidades  # noqa: F401  (tabelas das especialidades em stand-by)
+from .routers import auth, consultas, financeiro, ortodontia, pacientes, periodontograma, prontuario
 
 
 def criar_app() -> FastAPI:
@@ -33,7 +34,7 @@ def criar_app() -> FastAPI:
     def health():
         return {"ok": True}
 
-    for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router):
+    for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router, ortodontia.router):
         app.include_router(r)
 
     Base.metadata.create_all(engine)
