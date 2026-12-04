@@ -1,17 +1,34 @@
 import { useEffect, useState } from 'react';
 import { lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
+import { avisoDoPlano, usePlano, type MeuPlano } from './lib/plano';
 import { Agenda } from './screens/Agenda';
 import { Financeiro } from './screens/Financeiro';
 import { Login } from './screens/Login';
 import { Pacientes } from './screens/Pacientes';
+import { Plano } from './screens/Plano';
 
 export const APP_NOME = 'DentFlow';
 
-type Aba = 'agenda' | 'pacientes' | 'financeiro';
+type Aba = 'agenda' | 'pacientes' | 'financeiro' | 'plano';
+
+const RETORNO: Record<string, string> = {
+  ok: 'Pagamento recebido! Seu plano novo ativa em alguns segundos.',
+  cancelado: 'Pagamento não concluído. Nada foi cobrado.',
+  voltou: '',
+};
+
+/** Volta da Stripe (?plano=ok): abre a tela Plano com o aviso e limpa o endereço. */
+function lerRetorno(): string | null {
+  const v = new URLSearchParams(window.location.search).get('plano');
+  if (v === null) return null;
+  window.history.replaceState(null, '', window.location.pathname);
+  return RETORNO[v] ?? '';
+}
 
 export function App() {
   const [sessao, setSessao] = useState<Sessao | null>(lerSessao);
-  const [aba, setAba] = useState<Aba>('agenda');
+  const [retorno] = useState(lerRetorno);
+  const [aba, setAba] = useState<Aba>(retorno === null ? 'agenda' : 'plano');
   const [aviso, setAviso] = useState('');
 
   useEffect(() => {
@@ -39,6 +56,19 @@ export function App() {
     setSessao(null);
   };
 
+  return <Logado sessao={sessao} aba={aba} setAba={setAba} sair={sair} retorno={retorno ?? ''} />;
+}
+
+function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: Aba; setAba: (a: Aba) => void; sair: () => void; retorno: string }) {
+  const { plano, recarregar } = usePlano();
+  // Voltando do pagamento, o webhook pode chegar uns segundos depois: confere de novo.
+  useEffect(() => {
+    if (!retorno) return;
+    const t = window.setTimeout(recarregar, 4000);
+    return () => window.clearTimeout(t);
+  }, [retorno, recarregar]);
+  const faixa = avisoDoPlano(plano);
+
   return (
     <div className="shell">
       <nav className="rail" aria-label="Menu principal">
@@ -58,6 +88,10 @@ export function App() {
           <IconeFinanceiro />
           <span>Financeiro</span>
         </button>
+        <button type="button" className="rail-item" aria-current={aba === 'plano' ? 'page' : undefined} onClick={() => setAba('plano')}>
+          <IconePlano />
+          <span>Plano</span>
+        </button>
         <div className="rail-rodape">
           <span className="rail-quem">
             {sessao.nome}
@@ -69,11 +103,33 @@ export function App() {
         </div>
       </nav>
       <main className="conteudo">
+        {faixa && aba !== 'plano' && <FaixaPlano texto={faixa} plano={plano} irPara={() => setAba('plano')} />}
         {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
         {aba === 'pacientes' && <Pacientes />}
         {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} />}
+        {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} />}
       </main>
     </div>
+  );
+}
+
+function FaixaPlano({ texto, plano, irPara }: { texto: string; plano: MeuPlano | null; irPara: () => void }) {
+  return (
+    <p className={`${plano?.situacao === 'suspensa' ? 'erro' : 'aviso'} faixa-plano`} role="status">
+      {texto}{' '}
+      <button type="button" className="link" onClick={irPara}>
+        Ver plano
+      </button>
+    </p>
+  );
+}
+
+function IconePlano() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M3 10h18M7 15h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
   );
 }
 
