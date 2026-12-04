@@ -14,7 +14,8 @@ from app.security import criar_token
 
 from conftest import entrar
 
-PUBLICAS = {("POST", "/auth/login"), ("GET", "/saude"), ("GET", "/health"), ("GET", "/")}
+# O webhook da Stripe não usa login: só aceita chamada assinada pela Stripe (test_planos.py).
+PUBLICAS = {("POST", "/auth/login"), ("GET", "/saude"), ("GET", "/health"), ("GET", "/"), ("POST", "/stripe/webhook")}
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 

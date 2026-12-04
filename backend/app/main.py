@@ -3,7 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import Base, engine
-from .routers import auth, consultas, financeiro, pacientes, periodontograma, prontuario
+from . import planos  # noqa: F401  (registra a tabela assinatura)
+from .routers import assinatura, auth, consultas, financeiro, pacientes, periodontograma, prontuario
 
 
 def criar_app() -> FastAPI:
@@ -33,7 +34,7 @@ def criar_app() -> FastAPI:
     def health():
         return {"ok": True}
 
-    for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router):
+    for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router, assinatura.router):
         app.include_router(r)
 
     Base.metadata.create_all(engine)
