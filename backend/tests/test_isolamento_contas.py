@@ -19,10 +19,19 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
 def _rotas():
-    for r in app.routes:
-        if isinstance(r, APIRoute):
-            for m in r.methods - {"HEAD", "OPTIONS"}:
-                yield m, r.path
+    # FastAPI 0.165 não achata mais os include_router em app.routes: cada um vira um wrapper com
+    # original_router. Descemos recursivamente para varrer TODAS as rotas, não só /health.
+    def _apiroutes(rotas):
+        for r in rotas:
+            if isinstance(r, APIRoute):
+                yield r
+            sub = getattr(r, "original_router", None) or getattr(r, "router", None)
+            if sub is not None and getattr(sub, "routes", None):
+                yield from _apiroutes(sub.routes)
+
+    for r in _apiroutes(app.routes):
+        for m in (r.methods or set()) - {"HEAD", "OPTIONS"}:
+            yield m, r.path
 
 
 def _popular_a(client, a):
