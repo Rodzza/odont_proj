@@ -1,9 +1,9 @@
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
 from .config import settings
 from .db import Base, engine
+from .erros import LimiteCorpo, instalar_tratadores
 from .routers import auth, consultas, financeiro, pacientes, periodontograma, prontuario
 
 
@@ -14,7 +14,12 @@ def criar_app() -> FastAPI:
     if cfg.armazenamento == "supabase" and not (cfg.supabase_url and cfg.supabase_service_key):
         raise RuntimeError("ARMAZENAMENTO=supabase exige SUPABASE_URL e SUPABASE_SERVICE_KEY.")
 
-    app = FastAPI(title=f"{cfg.app_name} API", docs_url=None if cfg.ambiente == "prod" else "/docs", redoc_url=None)
+    prod = cfg.ambiente == "prod"
+    # Em produção não publica documentação nem o esquema da API (/docs e /openapi.json).
+    app = FastAPI(
+        title=f"{cfg.app_name} API", docs_url=None if prod else "/docs", redoc_url=None,
+        openapi_url=None if prod else "/openapi.json",
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.origens,
@@ -23,22 +28,11 @@ def criar_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
 
-    # Corta requisição grande pelo Content-Length ANTES de qualquer parsing ou autenticação:
-    # o maior corpo legítimo é um anexo (anexo_max_mb) com folga para o envelope multipart.
-    # Sem isto, um upload gigante é lido e parseado antes mesmo do login (negação de serviço).
-    tamanho_max = (cfg.anexo_max_mb + 2) * 1024 * 1024
-
-    @app.middleware("http")
-    async def limite_tamanho(request: Request, call_next):
-        bruto = request.headers.get("content-length")
-        if bruto is not None:
-            try:
-                tamanho = int(bruto)
-            except ValueError:
-                return JSONResponse({"detail": "Content-Length inválido."}, status_code=status.HTTP_400_BAD_REQUEST)
-            if tamanho < 0 or tamanho > tamanho_max:
-                return JSONResponse({"detail": "Requisição grande demais."}, status_code=status.HTTP_413_CONTENT_TOO_LARGE)
-        return await call_next(request)
+    # Corta requisição grande ANTES de qualquer parsing ou autenticação, pelo Content-Length e também
+    # contando os bytes de corpo enviado em pedaços (chunked, sem Content-Length). O maior corpo
+    # legítimo é um anexo (anexo_max_mb) com folga para o envelope multipart.
+    app.add_middleware(LimiteCorpo, maximo=(cfg.anexo_max_mb + 2) * 1024 * 1024)
+    instalar_tratadores(app, cfg.origens)
 
     @app.middleware("http")
     async def cabecalhos_seguranca(request: Request, call_next):
