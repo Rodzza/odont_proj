@@ -56,7 +56,11 @@ região do banco (SP). O arquivo nunca tem link público: só o backend grava e 
 key (que fica só no servidor), e cada abertura passa pela API com login e auditoria. O disco do Render
 é efêmero e não deve guardar prontuário. Em desenvolvimento, `ARMAZENAMENTO=disco` (padrão).
 
-**Deploy (Render):** suba a API atrás do proxy com `uvicorn app.main:app --proxy-headers --forwarded-allow-ips="*"` para que o IP do cliente chegue correto. O freio de login fica em memória — serve para **uma** instância; com mais de uma, mover para um store compartilhado (tabela no Postgres ou Redis).
+**Deploy (Render):** suba a API atrás do proxy com `uvicorn app.main:app --proxy-headers --forwarded-allow-ips="*" --no-access-log`:
+- `--proxy-headers`/`--forwarded-allow-ips` para o IP do cliente chegar correto (usado no freio de login);
+- `--no-access-log` para o nome/CPF digitado na busca de pacientes (`GET /pacientes?busca=…`) **não** cair no log de acesso do servidor — dado sensível de saúde não deve ficar em log (LGPD). A trilha de auditoria fica no banco, com controle de acesso.
+
+O freio de login fica em memória — serve para **uma** instância; com mais de uma, mover para um store compartilhado (tabela no Postgres ou Redis). Se adicionar o Sentry, configure o scrubbing de PII (nomes, CPF, e-mail) antes de enviar eventos.
 
 ## Rodando localmente
 
