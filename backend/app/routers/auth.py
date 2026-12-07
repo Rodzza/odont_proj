@@ -3,10 +3,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import auditar, usuario_atual
+from ..deps import auditar, invalidar_sessoes, usuario_atual, versao_sessao
 from ..models import Clinica, Usuario
+from ..config import settings
 from ..schemas import Login, TokenOut, UsuarioOut
-from ..security import confere_senha, criar_token, hash_senha, limite_login
+from ..security import confere_senha, criar_token, hash_senha, ip_cliente, limite_login
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -16,20 +17,29 @@ _HASH_FALSO = hash_senha("senha-que-nao-existe-123")
 
 @router.post("/login", response_model=TokenOut)
 def login(dados: Login, request: Request, db: Session = Depends(get_db)):
-    ip = request.client.host if request.client else "?"
-    chave = f"{dados.email.lower()}|{ip}"
-    if limite_login.bloqueado(chave):
+    email = dados.email.lower()
+    ip = ip_cliente(request, settings().atras_de_proxy)
+    if limite_login.bloqueado(email, ip):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Muitas tentativas. Espere 15 minutos e tente de novo.")
-    u = db.scalar(select(Usuario).where(Usuario.email == dados.email.lower()))
+    u = db.scalar(select(Usuario).where(Usuario.email == email))
     ok = confere_senha(dados.senha, u.senha_hash if u else _HASH_FALSO)
     if not u or not ok or not u.ativo:
-        limite_login.falhou(chave)
+        limite_login.falhou(email, ip)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos.")
-    limite_login.sucesso(chave)
+    limite_login.sucesso(email, ip)
     auditar(db, u, "login", "usuario", u.id, request)
     db.commit()
     clinica = db.get(Clinica, u.clinica_id)
-    return TokenOut(token=criar_token(u.id, u.clinica_id), nome=u.nome, clinica=clinica.nome if clinica else "")
+    token = criar_token(u.id, u.clinica_id, versao_sessao(db, u.id))
+    return TokenOut(token=token, nome=u.nome, clinica=clinica.nome if clinica else "")
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Sai no servidor: invalida todas as sessões deste usuário (um token roubado para de valer)."""
+    invalidar_sessoes(db, u.id)
+    auditar(db, u, "logout", "usuario", u.id, request)
+    db.commit()
 
 
 @router.get("/eu", response_model=UsuarioOut)

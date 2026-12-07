@@ -36,9 +36,12 @@ def problema_na_senha(senha: str) -> str | None:
     return None
 
 
-def criar_token(usuario_id: int, clinica_id: int) -> str:
+def criar_token(usuario_id: int, clinica_id: int, versao_sessao: int = 0) -> str:
     agora = datetime.now(timezone.utc)
-    payload = {"sub": str(usuario_id), "cli": clinica_id, "iat": agora, "exp": agora + timedelta(minutes=settings().token_minutes)}
+    payload = {
+        "sub": str(usuario_id), "cli": clinica_id, "sv": versao_sessao,
+        "iat": agora, "exp": agora + timedelta(minutes=settings().token_minutes),
+    }
     return jwt.encode(payload, settings().secret_key, algorithm=ALGORITMO)
 
 
@@ -49,27 +52,81 @@ def ler_token(token: str) -> dict | None:
         return None
 
 
-class LimiteTentativas:
-    """No máximo `maximo` falhas de login por chave (e-mail + IP) a cada `janela` segundos."""
+class _Janela:
+    """Conta eventos por chave dentro de uma janela deslizante de `janela` segundos."""
 
-    def __init__(self, maximo: int = 5, janela: int = 15 * 60):
+    def __init__(self, maximo: int, janela: int):
         self.maximo, self.janela = maximo, janela
-        self._falhas: dict[str, deque[float]] = defaultdict(deque)
+        self._eventos: dict[str, deque[float]] = defaultdict(deque)
 
     def _limpa(self, chave: str, agora: float) -> deque[float]:
-        q = self._falhas[chave]
+        q = self._eventos[chave]
         while q and agora - q[0] > self.janela:
             q.popleft()
+        if not q:
+            self._eventos.pop(chave, None)
         return q
 
-    def bloqueado(self, chave: str) -> bool:
+    def estourou(self, chave: str) -> bool:
         return len(self._limpa(chave, time.monotonic())) >= self.maximo
 
-    def falhou(self, chave: str) -> None:
-        self._limpa(chave, time.monotonic()).append(time.monotonic())
+    def marca(self, chave: str) -> None:
+        self._eventos.setdefault(chave, deque()).append(time.monotonic())
 
-    def sucesso(self, chave: str) -> None:
-        self._falhas.pop(chave, None)
+    def zera(self, chave: str) -> None:
+        self._eventos.pop(chave, None)
+
+
+class LimiteTentativas:
+    """Freio de força bruta em três frentes, para não depender de um único identificador:
+
+    - e-mail+IP: ataque direcionado a uma conta de um mesmo ponto (barato, trava rápido);
+    - e-mail: a mesma conta atacada de vários IPs (ex.: X-Forwarded-For girando), protege a conta
+      e o custo de CPU do Argon2 mesmo quando o IP não é confiável;
+    - IP: uma senha comum testada em várias contas do mesmo ponto (password spraying).
+
+    Em memória: suficiente para uma instância. Com mais de uma instância no Render, mover para um
+    store compartilhado (ex.: tabela no Postgres ou Redis); ver README.
+    """
+
+    def __init__(self, por_email_ip: int = 5, por_email: int = 15, por_ip: int = 50, janela: int = 15 * 60):
+        self.email_ip = _Janela(por_email_ip, janela)
+        self.email = _Janela(por_email, janela)
+        self.ip = _Janela(por_ip, janela)
+
+    def bloqueado(self, email: str, ip: str) -> bool:
+        return self.email_ip.estourou(f"{email}|{ip}") or self.email.estourou(email) or self.ip.estourou(ip)
+
+    def falhou(self, email: str, ip: str) -> None:
+        self.email_ip.marca(f"{email}|{ip}")
+        self.email.marca(email)
+        self.ip.marca(ip)
+
+    def sucesso(self, email: str, ip: str) -> None:
+        # Só zera o alvo direcionado; os freios por e-mail e por IP seguem valendo para outros atores.
+        self.email_ip.zera(f"{email}|{ip}")
+
+    def reset(self) -> None:
+        """Zera tudo (usado nos testes)."""
+        self.email_ip._eventos.clear()
+        self.email._eventos.clear()
+        self.ip._eventos.clear()
+
+
+def ip_cliente(request, confiar_proxy: bool) -> str:
+    """IP de quem fez a requisição.
+
+    Atrás do proxy do Render (`confiar_proxy`), usa o ÚLTIMO IP do X-Forwarded-For — o que o próprio
+    proxy acrescenta, igual ao endereço real do cliente. IPs que o cliente injeta à esquerda do
+    cabeçalho são ignorados, então girar o X-Forwarded-For não dribla o limite. Sem proxy confiável,
+    usa o endereço da conexão e ignora o cabeçalho (que seria totalmente forjável)."""
+    if confiar_proxy:
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            ultimo = xff.split(",")[-1].strip()
+            if ultimo:
+                return ultimo
+    return request.client.host if request.client else "?"
 
 
 limite_login = LimiteTentativas()
