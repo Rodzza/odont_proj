@@ -1,8 +1,10 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .db import Base, engine
+from .db import criar_tabelas
 from .erros import LimiteCorpo, instalar_tratadores
 from .routers import auth, consultas, financeiro, pacientes, periodontograma, prontuario
 
@@ -15,6 +17,12 @@ def criar_app() -> FastAPI:
         raise RuntimeError("ARMAZENAMENTO=supabase exige SUPABASE_URL e SUPABASE_SERVICE_KEY.")
 
     prod = cfg.ambiente == "prod"
+    if prod and cfg.armazenamento == "disco":
+        # O disco do Render é apagado a cada deploy e NÃO é compartilhado: com 2 servidores, um raio-X
+        # salvo no servidor 1 não existe no 2. Antes de ligar o 2º servidor, use ARMAZENAMENTO=supabase.
+        logging.getLogger("dentflow").warning(
+            "ARMAZENAMENTO=disco em produção: anexos somem no deploy e não funcionam com mais de um servidor."
+        )
     # Em produção não publica documentação nem o esquema da API (/docs e /openapi.json).
     app = FastAPI(
         title=f"{cfg.app_name} API", docs_url=None if prod else "/docs", redoc_url=None,
@@ -55,7 +63,7 @@ def criar_app() -> FastAPI:
     for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router):
         app.include_router(r)
 
-    Base.metadata.create_all(engine)
+    criar_tabelas()
     return app
 
 

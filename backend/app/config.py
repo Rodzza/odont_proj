@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     # Endereço(s) do frontend, separados por vírgula, para o CORS.
     frontend_url: str = "http://localhost:5173"
     ambiente: str = "dev"  # dev | prod
+    # Conexões ao banco POR servidor. Com N servidores, o total é N × (pool + extra): mantenha abaixo
+    # do limite do Supabase. Com o pooler do Supabase (porta 6543) dá para ter mais servidores.
+    db_pool: int = 5
+    db_pool_extra: int = 5
     # Atrás de um proxy confiável (ex.: Render), lê o IP real do X-Forwarded-For para o limite de
     # tentativas de login. Ligado sozinho em produção; em dev não há proxy.
     confiar_proxy: bool | None = None

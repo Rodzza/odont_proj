@@ -1,14 +1,18 @@
 """Senhas (Argon2), tokens (JWT) e limite de tentativas de login."""
+import hashlib
 import re
 import time
-from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 
+from sqlalchemy import delete, func, select
+
 from .config import settings
+from .db import SessionLocal
+from .models import TentativaLogin
 
 _ph = PasswordHasher()
 ALGORITMO = "HS256"
@@ -52,31 +56,6 @@ def ler_token(token: str) -> dict | None:
         return None
 
 
-class _Janela:
-    """Conta eventos por chave dentro de uma janela deslizante de `janela` segundos."""
-
-    def __init__(self, maximo: int, janela: int):
-        self.maximo, self.janela = maximo, janela
-        self._eventos: dict[str, deque[float]] = defaultdict(deque)
-
-    def _limpa(self, chave: str, agora: float) -> deque[float]:
-        q = self._eventos[chave]
-        while q and agora - q[0] > self.janela:
-            q.popleft()
-        if not q:
-            self._eventos.pop(chave, None)
-        return q
-
-    def estourou(self, chave: str) -> bool:
-        return len(self._limpa(chave, time.monotonic())) >= self.maximo
-
-    def marca(self, chave: str) -> None:
-        self._eventos.setdefault(chave, deque()).append(time.monotonic())
-
-    def zera(self, chave: str) -> None:
-        self._eventos.pop(chave, None)
-
-
 class LimiteTentativas:
     """Freio de força bruta em três frentes, para não depender de um único identificador:
 
@@ -85,32 +64,49 @@ class LimiteTentativas:
       e o custo de CPU do Argon2 mesmo quando o IP não é confiável;
     - IP: uma senha comum testada em várias contas do mesmo ponto (password spraying).
 
-    Em memória: suficiente para uma instância. Com mais de uma instância no Render, mover para um
-    store compartilhado (ex.: tabela no Postgres ou Redis); ver README.
+    As falhas ficam no banco (tabela tentativa_login), não na memória do servidor: com 2 ou mais
+    servidores atrás do balanceador, o limite é o mesmo em todos. E-mail e IP entram só como hash.
     """
 
     def __init__(self, por_email_ip: int = 5, por_email: int = 15, por_ip: int = 50, janela: int = 15 * 60):
-        self.email_ip = _Janela(por_email_ip, janela)
-        self.email = _Janela(por_email, janela)
-        self.ip = _Janela(por_ip, janela)
+        self.maximos = {"ei": por_email_ip, "e": por_email, "i": por_ip}
+        self.janela = janela
+
+    @staticmethod
+    def _chaves(email: str, ip: str) -> dict[str, str]:
+        brutas = {"ei": f"{email}|{ip}", "e": email, "i": ip}
+        return {f: hashlib.sha256(f"{f}|{v}".encode()).hexdigest() for f, v in brutas.items()}
 
     def bloqueado(self, email: str, ip: str) -> bool:
-        return self.email_ip.estourou(f"{email}|{ip}") or self.email.estourou(email) or self.ip.estourou(ip)
+        chaves = self._chaves(email, ip)
+        desde = time.time() - self.janela
+        with SessionLocal() as db:
+            contagem = dict(db.execute(
+                select(TentativaLogin.chave, func.count())
+                .where(TentativaLogin.chave.in_(chaves.values()), TentativaLogin.momento > desde)
+                .group_by(TentativaLogin.chave)
+            ).all())
+        return any(contagem.get(chaves[f], 0) >= m for f, m in self.maximos.items())
 
     def falhou(self, email: str, ip: str) -> None:
-        self.email_ip.marca(f"{email}|{ip}")
-        self.email.marca(email)
-        self.ip.marca(ip)
+        agora = time.time()
+        with SessionLocal() as db:
+            # Faxina: o que saiu da janela não conta mais (o índice em `momento` deixa isso barato).
+            db.execute(delete(TentativaLogin).where(TentativaLogin.momento <= agora - self.janela))
+            db.add_all(TentativaLogin(chave=c, momento=agora) for c in self._chaves(email, ip).values())
+            db.commit()
 
     def sucesso(self, email: str, ip: str) -> None:
         # Só zera o alvo direcionado; os freios por e-mail e por IP seguem valendo para outros atores.
-        self.email_ip.zera(f"{email}|{ip}")
+        with SessionLocal() as db:
+            db.execute(delete(TentativaLogin).where(TentativaLogin.chave == self._chaves(email, ip)["ei"]))
+            db.commit()
 
     def reset(self) -> None:
         """Zera tudo (usado nos testes)."""
-        self.email_ip._eventos.clear()
-        self.email._eventos.clear()
-        self.ip._eventos.clear()
+        with SessionLocal() as db:
+            db.execute(delete(TentativaLogin))
+            db.commit()
 
 
 def ip_cliente(request, confiar_proxy: bool) -> str:

@@ -60,7 +60,9 @@ key (que fica só no servidor), e cada abertura passa pela API com login e audit
 - `--proxy-headers`/`--forwarded-allow-ips` para o IP do cliente chegar correto (usado no freio de login);
 - `--no-access-log` para o nome/CPF digitado na busca de pacientes (`GET /pacientes?busca=…`) **não** cair no log de acesso do servidor — dado sensível de saúde não deve ficar em log (LGPD). A trilha de auditoria fica no banco, com controle de acesso.
 
-O freio de login fica em memória — serve para **uma** instância; com mais de uma, mover para um store compartilhado (tabela no Postgres ou Redis). Se adicionar o Sentry, configure o scrubbing de PII (nomes, CPF, e-mail) antes de enviar eventos.
+**Mais de um servidor (escala horizontal):** o backend não guarda estado na memória. Login é JWT com versão de sessão no banco; o freio de login fica na tabela `tentativa_login` (só hashes, sem e-mail/IP em claro); a criação de tabelas no startup usa uma trava do Postgres e liga o RLS em tabela nova. Antes de subir a 2ª instância no Render: `ARMAZENAMENTO=supabase` (o disco não é compartilhado), e confira o total de conexões = instâncias × (`DB_POOL` + `DB_POOL_EXTRA`, padrão 5+5). Com o pooler do Supabase em modo transação (porta 6543) os prepared statements são desligados sozinhos.
+
+Se adicionar o Sentry, configure o scrubbing de PII (nomes, CPF, e-mail) antes de enviar eventos.
 
 ## Rodando localmente
 

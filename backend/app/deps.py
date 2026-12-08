@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .models import Auditoria, Usuario, VersaoSessao
-from .security import ler_token
+from .config import settings
+from .security import ip_cliente, ler_token
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -39,5 +40,6 @@ def usuario_atual(cred: HTTPAuthorizationCredentials | None = Depends(_bearer), 
 
 
 def auditar(db: Session, u: Usuario, acao: str, entidade: str, entidade_id: int | None, request: Request | None = None) -> None:
-    ip = request.client.host if request and request.client else None
+    # IP real de quem acessou (atrás do balanceador do Render, não o IP do próprio proxy).
+    ip = ip_cliente(request, settings().atras_de_proxy) if request else None
     db.add(Auditoria(clinica_id=u.clinica_id, usuario_id=u.id, acao=acao, entidade=entidade, entidade_id=entidade_id, ip=ip))
