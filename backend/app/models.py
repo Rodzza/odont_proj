@@ -2,7 +2,7 @@
 import enum
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Double, Enum, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -40,6 +40,18 @@ class VersaoSessao(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
     versao: Mapped[int] = mapped_column(Integer, default=0)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
+class TentativaLogin(Base):
+    """Falhas de login, para o freio de força bruta valer igual em TODOS os servidores (antes ficava na
+    memória de cada um: com 2 servidores o atacante ganhava o dobro de tentativas).
+
+    Não guarda e-mail nem IP em claro: `chave` é o SHA-256 de "frente|e-mail|IP" (LGPD). `momento` é
+    o relógio do servidor em segundos (epoch). Linhas mais velhas que a janela são apagadas sozinhas."""
+    __tablename__ = "tentativa_login"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave: Mapped[str] = mapped_column(String(64), index=True)
+    momento: Mapped[float] = mapped_column(Double, index=True)
 
 
 class Paciente(Base):
