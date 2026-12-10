@@ -1,0 +1,28 @@
+/* Convites de upgrade */
+.rail .rail-upgrade { background: var(--gengiva); color: var(--branco); margin-top: 8px; }
+.rail .rail-upgrade:hover { background: color-mix(in srgb, var(--gengiva) 88%, black); }
+.bloqueado {
+  display: grid; gap: 6px; align-content: start; padding: 16px; border-radius: var(--raio);
+  border: 1.5px dashed var(--linha); background: var(--porcelana);
+}
+.bloqueado h3 { margin: 0; font-size: 1.02rem; }
+.bloqueado p { margin: 0; color: var(--cinza); line-height: 1.4; }
+.bloqueado .link { justify-self: start; }
+.bloqueado-selo {
+  display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 2px 10px; border-radius: 999px;
+  font-size: 0.78rem; font-weight: 700; color: var(--jaleco); background: var(--jaleco-claro);
+}
+.dica-upgrade {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 14px 0; padding: 10px 14px;
+  border-radius: var(--raio-sm); background: var(--jaleco-claro); color: var(--grafite); font-size: 0.92rem;
+}
+.dica-upgrade svg { color: var(--jaleco); flex: none; }
+.dica-upgrade span { flex: 1; min-width: 200px; }
+.dica-upgrade .link { padding: 0; }
+.dica-fechar { border: 0; background: none; color: var(--cinza); font-size: 1.3rem; line-height: 1; padding: 4px 6px; cursor: pointer; }
+.rail-upgrade-curto { display: none; }
+@media (max-width: 760px) {
+  .rail .rail-upgrade { margin-top: 0; }
+  .rail-upgrade-longo { display: none; }
+  .rail-upgrade-curto { display: inline; }
+}

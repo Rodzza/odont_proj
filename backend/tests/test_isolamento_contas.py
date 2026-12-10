@@ -14,7 +14,8 @@ from app.security import criar_token
 
 from conftest import entrar
 
-PUBLICAS = {("POST", "/auth/login"), ("GET", "/saude"), ("GET", "/health"), ("GET", "/")}
+# O webhook da Stripe não usa login: só aceita chamada assinada pela Stripe (test_planos.py).
+PUBLICAS = {("POST", "/auth/login"), ("GET", "/saude"), ("GET", "/health"), ("GET", "/"), ("POST", "/stripe/webhook")}
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
@@ -46,6 +47,7 @@ def _popular_a(client, a):
     evo = client.post(f"/pacientes/{pid}/evolucoes", json={"texto": "Anotação secreta A"}, headers=a).json()["id"]
     client.put(f"/pacientes/{pid}/odontograma/16", json={"situacao": "coroa", "faces": {}}, headers=a)
     exame = client.post(f"/pacientes/{pid}/periodontogramas", json={}, headers=a).json()["id"]
+    client.post("/ajuda/tour", headers=a)
     anexo = client.post(f"/pacientes/{pid}/anexos", files={"arquivo": ("raiox.png", PNG, "image/png")}, headers=a).json()["id"]
     ids = {
         "paciente_id": pid, "consulta_id": cid, "proc_id": proc, "orc_id": orc2, "item_id": trat,

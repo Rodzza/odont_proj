@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     # Pasta dos anexos quando armazenamento="disco". Fora da pasta pública; só a API lê.
     pasta_anexos: str = "./anexos"
     anexo_max_mb: int = 10
+    # Stripe (pagamento das assinaturas). Sem a chave, a tela de planos aparece mas não cobra.
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    # Ids dos preços mensais criados no painel da Stripe (price_...).
+    stripe_price_essencial: str = ""
+    stripe_price_profissional: str = ""
+    stripe_price_clinica: str = ""
     # Bucket privado do Supabase Storage (quando armazenamento="supabase").
     supabase_url: str = ""  # ex.: https://zzhxfsibznlznehaydsj.supabase.co
     supabase_bucket: str = "anexos"

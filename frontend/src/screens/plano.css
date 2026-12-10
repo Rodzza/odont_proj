@@ -1,0 +1,26 @@
+/* Tela Plano: cartões dos três planos */
+.planos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+.plano-cartao {
+  display: flex; flex-direction: column; gap: 10px; padding: 20px 20px 18px; border-radius: var(--raio);
+  background: var(--branco); border: 1.5px solid var(--linha);
+}
+.plano-cartao--atual { border-color: var(--jaleco); box-shadow: inset 0 0 0 1.5px var(--jaleco); }
+.plano-cartao--destaque { background: var(--jaleco-claro); }
+.plano-cartao h2 { font-size: 1.25rem; }
+.plano-selo {
+  align-self: flex-start; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+  background: var(--jaleco); color: var(--branco);
+}
+.plano-preco { font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.plano-preco small { font-size: 0.9rem; font-weight: 500; color: var(--cinza); }
+.plano-cartao ul { margin: 0; padding-left: 18px; display: grid; align-content: start; gap: 6px; flex: 1; }
+.plano-cartao .botao { width: 100%; margin-top: 6px; }
+.plano-atual { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.faixa-plano { margin: 0 0 14px; }
+.plano-para { margin: 0; color: var(--cinza); line-height: 1.4; }
+.valor-mes { margin: 18px 0; padding: 18px 20px; border-radius: var(--raio); background: var(--ok-claro); }
+.valor-mes h2 { font-size: 1.05rem; margin-bottom: 8px; }
+.valor-mes ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.valor-mes small { display: block; }
+.bloqueados { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 18px; }
+.secao-plano { font-size: 1.1rem; margin-top: 24px; }

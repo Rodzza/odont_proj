@@ -1,17 +1,41 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Tour } from './components/Tour';
+import { BotaoUpgrade, DicaUpgrade } from './components/Upgrade';
+import { lerAjuda, marcarTourVisto, passosDoTour } from './lib/ajuda';
 import { api, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
+import { avisoDoPlano, mostraUpgrade, temRecurso, usePlano, type MeuPlano, type Recurso } from './lib/plano';
 import { Agenda } from './screens/Agenda';
+import { Ajuda } from './screens/Ajuda';
 import { Financeiro } from './screens/Financeiro';
 import { Login } from './screens/Login';
 import { Pacientes } from './screens/Pacientes';
+import { Plano } from './screens/Plano';
 
 export const APP_NOME = 'DentFlow';
 
-type Aba = 'agenda' | 'pacientes' | 'financeiro';
+type Aba = 'agenda' | 'pacientes' | 'financeiro' | 'plano' | 'ajuda';
+
+/** Recurso do plano de cima lembrado em cada tela (só aparece para quem não tem). */
+const DICA: Partial<Record<Aba, Recurso>> = { agenda: 'lembrete_whatsapp', financeiro: 'painel_financeiro' };
+
+const RETORNO: Record<string, string> = {
+  ok: 'Pagamento recebido! Seu plano novo ativa em alguns segundos.',
+  cancelado: 'Pagamento não concluído. Nada foi cobrado.',
+  voltou: '',
+};
+
+/** Volta da Stripe (?plano=ok): abre a tela Plano com o aviso e limpa o endereço. */
+function lerRetorno(): string | null {
+  const v = new URLSearchParams(window.location.search).get('plano');
+  if (v === null) return null;
+  window.history.replaceState(null, '', window.location.pathname);
+  return RETORNO[v] ?? '';
+}
 
 export function App() {
   const [sessao, setSessao] = useState<Sessao | null>(lerSessao);
-  const [aba, setAba] = useState<Aba>('agenda');
+  const [retorno] = useState(lerRetorno);
+  const [aba, setAba] = useState<Aba>(retorno === null ? 'agenda' : 'plano');
   const [aviso, setAviso] = useState('');
 
   useEffect(() => {
@@ -41,6 +65,35 @@ export function App() {
     setSessao(null);
   };
 
+  return <Logado sessao={sessao} aba={aba} setAba={setAba} sair={sair} retorno={retorno ?? ''} />;
+}
+
+function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: Aba; setAba: (a: Aba) => void; sair: () => void; retorno: string }) {
+  const { plano, recarregar } = usePlano();
+  // Voltando do pagamento, o webhook pode chegar uns segundos depois: confere de novo.
+  useEffect(() => {
+    if (!retorno) return;
+    const t = window.setTimeout(recarregar, 4000);
+    return () => window.clearTimeout(t);
+  }, [retorno, recarregar]);
+  const faixa = avisoDoPlano(plano);
+
+  // Tour no primeiro acesso de cada usuário; depois só pelo botão Ajuda.
+  const [tour, setTour] = useState(false);
+  useEffect(() => {
+    lerAjuda()
+      .then((a) => setTour(!a.tour_visto))
+      .catch(() => {}); // sem resposta: não atrapalha quem quer trabalhar
+  }, []);
+  const fimDoTour = useCallback(() => {
+    setTour(false);
+    marcarTourVisto().catch(() => {});
+  }, []);
+  const upgrade = mostraUpgrade(plano);
+  const [dicasFechadas, setDicasFechadas] = useState<Recurso[]>([]);
+  const dica = DICA[aba];
+  const mostraDica = dica && !temRecurso(plano, dica) && !dicasFechadas.includes(dica);
+
   return (
     <div className="shell">
       <nav className="rail" aria-label="Menu principal">
@@ -48,34 +101,83 @@ export function App() {
           <span className="marca-dente" aria-hidden="true" />
           <span>{APP_NOME}</span>
         </div>
-        <button type="button" className="rail-item" aria-current={aba === 'agenda' ? 'page' : undefined} onClick={() => setAba('agenda')}>
+        <button type="button" className="rail-item" data-tour="agenda" aria-current={aba === 'agenda' ? 'page' : undefined} onClick={() => setAba('agenda')}>
           <IconeAgenda />
           <span>Agenda</span>
         </button>
-        <button type="button" className="rail-item" aria-current={aba === 'pacientes' ? 'page' : undefined} onClick={() => setAba('pacientes')}>
+        <button type="button" className="rail-item" data-tour="pacientes" aria-current={aba === 'pacientes' ? 'page' : undefined} onClick={() => setAba('pacientes')}>
           <IconePacientes />
           <span>Pacientes</span>
         </button>
-        <button type="button" className="rail-item" aria-current={aba === 'financeiro' ? 'page' : undefined} onClick={() => setAba('financeiro')}>
+        <button type="button" className="rail-item" data-tour="financeiro" aria-current={aba === 'financeiro' ? 'page' : undefined} onClick={() => setAba('financeiro')}>
           <IconeFinanceiro />
           <span>Financeiro</span>
         </button>
+        <button type="button" className="rail-item" data-tour="plano" aria-current={aba === 'plano' ? 'page' : undefined} onClick={() => setAba('plano')}>
+          <IconePlano />
+          <span>Plano</span>
+        </button>
+        <button type="button" className="rail-item" data-tour="ajuda" aria-current={aba === 'ajuda' ? 'page' : undefined} onClick={() => setAba('ajuda')}>
+          <IconeAjuda />
+          <span>Ajuda</span>
+        </button>
+        {upgrade && <BotaoUpgrade onClick={() => setAba('plano')} />}
         <div className="rail-rodape">
           <span className="rail-quem">
-            {sessao.nome}
-            <small>{sessao.clinica}</small>
+            <strong>{sessao.nome}</strong>
+            <small title={sessao.clinica}>{sessao.clinica}</small>
           </span>
-          <button type="button" className="link" onClick={sair}>
+          <button type="button" className="rail-sair" onClick={sair}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
             Sair
           </button>
         </div>
       </nav>
       <main className="conteudo">
+        {faixa && aba !== 'plano' && <FaixaPlano texto={faixa} plano={plano} irPara={() => setAba('plano')} />}
+        {mostraDica && (
+          <DicaUpgrade recurso={dica} aoVerPlanos={() => setAba('plano')} aoFechar={() => setDicasFechadas((d) => [...d, dica])} />
+        )}
         {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
         {aba === 'pacientes' && <Pacientes />}
         {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} />}
+        {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} />}
+        {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
       </main>
+      {tour && <Tour passos={passosDoTour(upgrade)} aoTerminar={fimDoTour} />}
     </div>
+  );
+}
+
+function FaixaPlano({ texto, plano, irPara }: { texto: string; plano: MeuPlano | null; irPara: () => void }) {
+  return (
+    <p className={`${plano?.situacao === 'suspensa' ? 'erro' : 'aviso'} faixa-plano`} role="status">
+      {texto}{' '}
+      <button type="button" className="link" onClick={irPara}>
+        Ver plano
+      </button>
+    </p>
+  );
+}
+
+function IconeAjuda() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="12" cy="16.8" r="1.1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconePlano() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M3 10h18M7 15h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
   );
 }
 

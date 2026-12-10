@@ -23,6 +23,42 @@ tratamentos e financeiro. Roda no navegador e vira app Android com o mesmo códi
 | Anexos | Raio-X, fotos e PDF até 10 MB, tipo conferido pelo conteúdo do arquivo; só abrem com login e cada abertura é auditada |
 | Auditoria | Registra quem criou, viu ou alterou cada paciente, consulta, anamnese, dente, anotação e anexo, com data e IP |
 
+## Planos e pagamento (Stripe)
+
+| Plano | Preço/mês | Libera |
+|---|---|---|
+| Essencial | R$ 129 | 1 dentista + 1 secretária; agenda, prontuário, odontograma, periodontograma, orçamentos, contas a receber |
+| Profissional | R$ 219 | até 2 dentistas; + painel financeiro, materiais, lembrete por WhatsApp, "precisa de atenção" |
+| Clínica | R$ 349 | 3+ dentistas; + Ortodontia, Implantodontia, IA no prontuário |
+| Fundador | — | contas de antes da cobrança e testadores: tudo liberado, sem cobrança |
+
+- Consultório sem assinatura é **Fundador** (por isso nenhuma conta antiga perde acesso).
+- Tela **Plano** no menu: assinar abre o Checkout da Stripe; quem já assina troca de plano na hora
+  (a Stripe cobra/credita a diferença); "Cartão, notas e cancelamento" abre o portal da Stripe.
+- A Stripe avisa o backend em `POST /stripe/webhook` (só aceita chamada assinada). Pagamento atrasado
+  continua usando; quando a Stripe desiste de cobrar ou a assinatura é cancelada, o consultório fica
+  **suspenso**: vê tudo, mas não grava, até assinar de novo.
+- Proteger uma rota por plano: `Depends(exige_recurso("painel_financeiro"))` (`backend/app/planos.py`).
+  No app: `temRecurso(plano, 'painel_financeiro')` (`frontend/src/lib/plano.ts`).
+- Plano manual (cortesia, voltar para Fundador): `python -m app.cli plano --email x@y.com --plano clinica`.
+
+### Configurar (modo de teste)
+
+1. **Stripe** (botão "Modo de teste" ligado):
+   - *Catálogo de produtos* → crie 3 produtos (DentFlow Essencial, Profissional, Clínica), cada um com
+     preço **recorrente mensal em BRL** (129, 219, 349). Copie o ID de cada preço (`price_...`).
+   - *Desenvolvedores → Chaves de API* → copie a chave secreta (`sk_test_...`).
+   - *Desenvolvedores → Webhooks* → adicionar destino: `https://odont-proj.onrender.com/stripe/webhook`,
+     eventos `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
+     `customer.subscription.deleted`. Copie o segredo de assinatura (`whsec_...`).
+   - *Configurações → Billing → Portal do cliente* → ative e salve (atualizar cartão, ver faturas, cancelar).
+2. **Render** → serviço do backend → *Environment*: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+   `STRIPE_PRICE_ESSENCIAL`, `STRIPE_PRICE_PROFISSIONAL`, `STRIPE_PRICE_CLINICA` → salvar (refaz o deploy).
+3. **Vercel**: nada a fazer. O link de volta do pagamento usa os endereços de `FRONTEND_URL`.
+4. Teste com uma conta de teste e o cartão `4242 4242 4242 4242`, validade futura, qualquer CVC.
+
+Para cobrar de verdade: repita o passo 1 com o modo de teste desligado e troque as 5 variáveis no Render.
+
 ## Roadmap
 
 1. ~~Base: login, pacientes e agenda~~
@@ -85,7 +121,8 @@ npm test
 ```
 backend/app/
   models.py      tabelas (Clinica, Usuario, Paciente, Consulta, Anamnese, Evolucao, Dente, Anexo, Auditoria)
-  routers/       auth, pacientes, consultas, prontuario, financeiro
+  routers/       auth, pacientes, consultas, prontuario, financeiro, assinatura (planos e Stripe)
+  planos.py      o que cada plano libera e a tabela assinatura
   armazenamento.py  anexos em pasta privada (troca por bucket privado no deploy)
   security.py    senhas, tokens, limite de tentativas
   cli.py         cria o consultório e o dentista
