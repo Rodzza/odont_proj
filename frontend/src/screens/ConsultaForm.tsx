@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, type Consulta, type ConsultaIn, type PacienteResumo } from '../lib/api';
+import { api, type Consulta, type ConsultaIn, type PacienteResumo, type Procedimento, type ValorConsulta } from '../lib/api';
+import { lerReais, paraCampo, reais } from '../lib/dinheiro';
+import { procDaTabela } from '../lib/gestao';
 import { telefone } from '../lib/formato';
 
 const DURACOES = [15, 30, 45, 60, 90, 120];
@@ -25,8 +27,35 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
   const [duracao, setDuracao] = useState(consulta?.duracao_min ?? 30);
   const [procedimento, setProcedimento] = useState(consulta?.procedimento ?? '');
   const [observacoes, setObservacoes] = useState(consulta?.observacoes ?? '');
+  const [procs, setProcs] = useState<Procedimento[]>([]);
+  const [valorAtual, setValorAtual] = useState<ValorConsulta | null>(null);
+  const [valor, setValor] = useState('');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    void api<Procedimento[]>('/procedimentos')
+      .then(setProcs)
+      .catch(() => setProcs([]));
+    if (consulta)
+      void api<ValorConsulta>(`/consultas/${consulta.id}/valor`)
+        .then((v) => {
+          setValorAtual(v);
+          if (v.origem === 'definido') setValor(paraCampo(v.valor));
+        })
+        .catch(() => setValorAtual(null));
+  }, [consulta]);
+
+  const daTabela = procDaTabela(procedimento, procs);
+  const valorDigitado = valor.trim() ? lerReais(valor) : null;
+  const dicaValor =
+    valorAtual?.pago_em
+      ? `Pago em ${valorAtual.pago_em.split('-').reverse().join('/')}.`
+      : valorAtual?.origem === 'orcamento' && !valor.trim()
+        ? 'Paciente com orçamento aprovado: já entra pelas parcelas.'
+        : daTabela?.valor
+          ? `Em branco, usa a tabela: ${reais(daTabela.valor)}.`
+          : 'Quanto esta consulta vai render. Use 0 se já está pago num orçamento.';
 
   useEffect(() => {
     if (paciente || busca.trim().length < 2) {
@@ -44,6 +73,7 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
   const salvar = async (e: FormEvent) => {
     e.preventDefault();
     if (!paciente) return setErro('Escolha o paciente.');
+    if (valor.trim() && valorDigitado === null) return setErro('Valor da consulta inválido.');
     setErro('');
     setSalvando(true);
     const corpo: ConsultaIn = {
@@ -55,7 +85,12 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
       observacoes: observacoes.trim() || null,
     };
     try {
-      onSalvo(await api<Consulta>(consulta ? `/consultas/${consulta.id}` : '/consultas', { method: consulta ? 'PUT' : 'POST', body: corpo }));
+      const salva = await api<Consulta>(consulta ? `/consultas/${consulta.id}` : '/consultas', { method: consulta ? 'PUT' : 'POST', body: corpo });
+      const mudou = valorDigitado !== null && !(valorAtual?.origem === 'definido' && valorAtual.valor === valorDigitado);
+      if (mudou && !valorAtual?.pago_em) {
+        await api(`/consultas/${salva.id}/valor`, { method: 'PUT', body: { valor: valorDigitado, procedimento_id: daTabela?.id ?? null } });
+      }
+      onSalvo(salva);
     } catch (err) {
       setErro((err as Error).message);
       setSalvando(false);
@@ -129,10 +164,22 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
           <span>Procedimento</span>
           <input list="procedimentos" value={procedimento} maxLength={160} onChange={(e) => setProcedimento(e.target.value)} placeholder="Ex.: Limpeza" />
           <datalist id="procedimentos">
-            {PROCEDIMENTOS.map((p) => (
+            {[...new Set([...PROCEDIMENTOS, ...procs.filter((p) => p.ativo).map((p) => p.nome)])].map((p) => (
               <option key={p} value={p} />
             ))}
           </datalist>
+        </label>
+
+        <label className="campo">
+          <span>Valor da consulta (R$)</span>
+          <input
+            inputMode="decimal"
+            value={valor}
+            disabled={!!valorAtual?.pago_em}
+            placeholder={daTabela?.valor ? paraCampo(daTabela.valor) : '0,00'}
+            onChange={(e) => setValor(e.target.value)}
+          />
+          <small className="muted">{dicaValor}</small>
         </label>
 
         <label className="campo">

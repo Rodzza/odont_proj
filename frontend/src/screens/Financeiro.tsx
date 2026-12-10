@@ -2,15 +2,25 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, type ContaReceber, type Procedimento, type ResumoFinanceiro } from '../lib/api';
 import { FORMAS, dataCurta, lerReais, linkCobranca, paraCampo, reais } from '../lib/dinheiro';
 import { isoDia } from '../lib/formato';
+import { Despesas, Materiais, PainelDoMes } from './Gestao';
 import { Receber } from './Orcamentos';
 
 const MESES = (d: Date) => d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 
-/** Menu Financeiro: caixa do mês, contas a receber (atrasadas primeiro) e tabela de preços. */
+/** Menu Financeiro: painel do mês, despesas, materiais, contas a receber (atrasadas primeiro) e tabela de preços. */
+type AbaFinanceiro = 'painel' | 'despesas' | 'materiais' | 'receber' | 'precos';
+const ABAS: [AbaFinanceiro, string][] = [
+  ['painel', 'Painel do mês'],
+  ['despesas', 'Despesas'],
+  ['materiais', 'Materiais'],
+  ['receber', 'Contas a receber'],
+  ['precos', 'Tabela de preços'],
+];
+
 export function Financeiro({ clinica }: { clinica: string }) {
   const [mes, setMes] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [res, setRes] = useState<ResumoFinanceiro | null>(null);
-  const [aba, setAba] = useState<'receber' | 'precos'>('receber');
+  const [aba, setAba] = useState<AbaFinanceiro>('painel');
   const [pagando, setPagando] = useState<ContaReceber | null>(null);
   const [erro, setErro] = useState('');
 
@@ -31,51 +41,52 @@ export function Financeiro({ clinica }: { clinica: string }) {
       <header className="topo">
         <div>
           <h1 className="dia-titulo">Financeiro</h1>
-          <p className="resumo">Recebimentos e parcelas de todos os pacientes</p>
+          <p className="resumo">Quanto entrou, quanto vai entrar e quanto custa atender</p>
         </div>
       </header>
 
-      <div className="caixa">
-        <section className="caixa-cartao">
-          <div className="caixa-mes">
-            <button type="button" className="semana-seta" aria-label="Mês anterior" onClick={() => mudaMes(-1)}>
-              ‹
-            </button>
-            <span>Recebido em {MESES(mes)}</span>
-            <button type="button" className="semana-seta" aria-label="Próximo mês" onClick={() => mudaMes(1)}>
-              ›
-            </button>
-          </div>
-          <strong className="caixa-valor">{res ? reais(res.recebido_periodo) : '…'}</strong>
-          {res && Object.keys(res.por_forma).length > 0 && (
-            <p className="caixa-formas">
-              {Object.entries(res.por_forma)
-                .sort((a, b) => b[1] - a[1])
-                .map(([f, v]) => `${FORMAS[f] ?? f} ${reais(v)}`)
-                .join('  |  ')}
-            </p>
-          )}
-        </section>
-        <section className="caixa-cartao">
-          <span>A receber</span>
-          <strong className="caixa-valor">{res ? reais(res.a_receber) : '…'}</strong>
-          <p className="caixa-formas">{proximas.length === 1 ? '1 parcela em dia' : `${proximas.length} parcelas em dia`}</p>
-        </section>
-        <section className={`caixa-cartao ${res?.atrasado ? 'caixa-cartao--alerta' : ''}`}>
-          <span>Atrasado</span>
-          <strong className="caixa-valor">{res ? reais(res.atrasado) : '…'}</strong>
-          <p className="caixa-formas">{atrasadas.length === 0 ? 'Ninguém em atraso' : atrasadas.length === 1 ? '1 parcela vencida' : `${atrasadas.length} parcelas vencidas`}</p>
-        </section>
+      <div className="abas" role="tablist" aria-label="Financeiro">
+        {ABAS.map(([id, nome]) => (
+          <button key={id} type="button" role="tab" className="aba" aria-selected={aba === id} onClick={() => setAba(id)}>
+            {nome}
+          </button>
+        ))}
       </div>
 
-      <div className="abas" role="tablist" aria-label="Financeiro">
-        <button type="button" role="tab" className="aba" aria-selected={aba === 'receber'} onClick={() => setAba('receber')}>
-          Contas a receber
-        </button>
-        <button type="button" role="tab" className="aba" aria-selected={aba === 'precos'} onClick={() => setAba('precos')}>
-          Tabela de preços
-        </button>
-      </div>
+      {aba === 'receber' && (
+        <div className="caixa">
+          <section className="caixa-cartao">
+            <div className="caixa-mes">
+              <button type="button" className="semana-seta" aria-label="Mês anterior" onClick={() => mudaMes(-1)}>
+                ‹
+              </button>
+              <span>Recebido em {MESES(mes)}</span>
+              <button type="button" className="semana-seta" aria-label="Próximo mês" onClick={() => mudaMes(1)}>
+                ›
+              </button>
+            </div>
+            <strong className="caixa-valor">{res ? reais(res.recebido_periodo) : '…'}</strong>
+            {res && Object.keys(res.por_forma).length > 0 && (
+              <p className="caixa-formas">
+                {Object.entries(res.por_forma)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([f, v]) => `${FORMAS[f] ?? f} ${reais(v)}`)
+                  .join('  |  ')}
+              </p>
+            )}
+          </section>
+          <section className="caixa-cartao">
+            <span>A receber</span>
+            <strong className="caixa-valor">{res ? reais(res.a_receber) : '…'}</strong>
+            <p className="caixa-formas">{proximas.length === 1 ? '1 parcela em dia' : `${proximas.length} parcelas em dia`}</p>
+          </section>
+          <section className={`caixa-cartao ${res?.atrasado ? 'caixa-cartao--alerta' : ''}`}>
+            <span>Atrasado</span>
+            <strong className="caixa-valor">{res ? reais(res.atrasado) : '…'}</strong>
+            <p className="caixa-formas">{atrasadas.length === 0 ? 'Ninguém em atraso' : atrasadas.length === 1 ? '1 parcela vencida' : `${atrasadas.length} parcelas vencidas`}</p>
+          </section>
+        </div>
+      )}
 
       {erro && (
         <p className="erro" role="alert">
@@ -91,6 +102,9 @@ export function Financeiro({ clinica }: { clinica: string }) {
         </>
       )}
       {aba === 'precos' && <TabelaPrecos />}
+      {aba === 'painel' && <PainelDoMes mes={mes} onMes={setMes} onIrPara={setAba} />}
+      {aba === 'despesas' && <Despesas mes={mes} onMes={setMes} />}
+      {aba === 'materiais' && <Materiais />}
 
       {pagando && (
         <Receber

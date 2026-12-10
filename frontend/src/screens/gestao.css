@@ -1,0 +1,60 @@
+/* Painel financeiro, despesas e materiais (usa as cores de styles.css). */
+.gestao { display: grid; gap: 4px; min-width: 0; }
+.gestao-mes { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+.gestao-mes strong { font-size: 1.15rem; }
+.gestao-mes strong::first-letter { text-transform: uppercase; }
+.gestao-link { padding: 0; font-size: inherit; color: inherit; }
+.caixa-cartao.gestao-saldo { border-color: var(--ok); background: var(--ok-claro); }
+.gestao-saldo .caixa-valor { color: var(--ok); }
+
+.gestao-barra { margin: -6px 0 8px; }
+.gestao-barra-trilho { display: flex; height: 14px; border-radius: 99px; overflow: hidden; background: var(--linha); gap: 2px; }
+.gestao-barra-trilho span { display: block; min-width: 0; }
+.gestao-barra--recebido { background: var(--jaleco); }
+.gestao-barra--receber { background: var(--ok); }
+.gestao-barra--pode { background: repeating-linear-gradient(-45deg, #9fbfba 0 5px, #c7dbd8 5px 10px); }
+.gestao-legenda { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; padding: 0; font-size: 0.85rem; color: var(--cinza); }
+.gestao-legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+
+.gestao-lista { list-style: none; margin: 0; padding: 0; }
+.gestao-lista li { display: grid; grid-template-columns: 110px 1fr auto auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--linha); }
+.gestao-lista--compras li { grid-template-columns: 1fr auto auto; }
+.gestao-ficha .gestao-lista li { grid-template-columns: 1fr 90px auto auto; }
+.gestao-lista .conta-quem { display: grid; min-width: 0; }
+.gestao-origem { display: block; font-size: 0.75rem; text-align: right; }
+.gestao-status { font-weight: 600; }
+.gestao-status--confirmada { color: var(--ok); }
+.gestao-status--agendada { color: var(--jaleco); }
+.gestao-total { display: flex; justify-content: flex-end; gap: 12px; margin: 10px 0; }
+
+.gestao-controles { display: flex; flex-wrap: wrap; gap: 12px; }
+.gestao-controles .campo { width: 180px; }
+.gestao-tabela-rolagem { overflow-x: auto; margin: 0 0 12px; border: 1.5px solid var(--linha); border-radius: var(--raio); background: var(--branco); }
+.gestao-tabela { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.gestao-tabela th, .gestao-tabela td { padding: 10px 12px; border-bottom: 1px solid var(--linha); text-align: left; }
+.gestao-tabela th { font-size: 0.8rem; color: var(--cinza); font-weight: 600; white-space: nowrap; }
+.gestao-tabela th.num, .gestao-tabela td.num { text-align: right; }
+.gestao-tabela tbody tr:last-child td { border-bottom: 0; }
+.gestao-tabela tr.gestao-abaixo td { background: var(--gengiva-claro); }
+.gestao-tabela tr.gestao-abaixo td:first-child { box-shadow: inset 4px 0 0 var(--gengiva); }
+.gestao-tabela tr.inativo td { color: var(--cinza); }
+.gestao-acoes { display: flex; gap: 14px; justify-content: flex-end; white-space: nowrap; }
+
+.gestao-num input { width: 90px; min-height: 38px; padding: 6px 10px; border: 1.5px solid var(--linha); border-radius: var(--raio-sm); text-align: right; font: inherit; font-variant-numeric: tabular-nums; }
+.gestao-num input:focus { border-color: var(--jaleco); outline: none; box-shadow: 0 0 0 3px var(--jaleco-claro); }
+
+.gestao-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 12px; align-items: end; margin: 6px 0 14px; padding: 16px; border: 1.5px dashed var(--linha); border-radius: var(--raio); }
+.gestao-form-largo { grid-column: 1 / -1; }
+.gestao-form .botao { margin-bottom: 14px; }
+.gestao .campo select { width: 100%; min-height: 46px; padding: 10px 14px; border: 1.5px solid var(--linha); border-radius: var(--raio-sm); background: var(--branco); font: inherit; }
+.gestao-check { display: flex; align-items: center; gap: 8px; min-height: 46px; margin-bottom: 14px; font-weight: 600; font-size: 0.92rem; }
+.gestao-check input { width: 20px; height: 20px; accent-color: var(--jaleco); }
+.gestao-ficha { margin-top: 8px; }
+.gestao-ficha .campo { max-width: 420px; }
+
+@media (max-width: 640px) {
+  .gestao-lista li { grid-template-columns: 1fr auto; }
+  .gestao-lista li .conta-data { grid-column: 1 / -1; font-size: 0.85rem; color: var(--cinza); }
+  .gestao-ficha .gestao-lista li { grid-template-columns: 1fr 80px auto; }
+  .gestao-controles .campo { width: calc(50% - 6px); }
+}

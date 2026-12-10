@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
+from .routers import gestao  # painel financeiro, despesas e materiais
 from .db import Base, engine
 from .erros import LimiteCorpo, instalar_tratadores
 from .routers import auth, consultas, financeiro, pacientes, periodontograma, prontuario
@@ -55,6 +56,7 @@ def criar_app() -> FastAPI:
     for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router):
         app.include_router(r)
 
+    app.include_router(gestao.router)
     Base.metadata.create_all(engine)
     return app
 
