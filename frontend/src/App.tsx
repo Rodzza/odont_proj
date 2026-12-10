@@ -124,10 +124,13 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
         {upgrade && <BotaoUpgrade onClick={() => setAba('plano')} />}
         <div className="rail-rodape">
           <span className="rail-quem">
-            {sessao.nome}
-            <small>{sessao.clinica}</small>
+            <strong>{sessao.nome}</strong>
+            <small title={sessao.clinica}>{sessao.clinica}</small>
           </span>
-          <button type="button" className="link" onClick={sair}>
+          <button type="button" className="rail-sair" onClick={sair}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
             Sair
           </button>
         </div>

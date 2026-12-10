@@ -72,9 +72,19 @@ h1, h2 { margin: 0; letter-spacing: -0.01em; }
 .rail-item { display: flex; align-items: center; gap: 12px; padding: 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .rail-item:hover { background: rgba(255, 255, 255, 0.08); }
 .rail-item[aria-current='page'] { background: var(--branco); color: var(--jaleco); }
-.rail-rodape { margin-top: auto; padding: 0 8px; display: grid; gap: 4px; }
-.rail-quem { color: var(--branco); font-weight: 600; display: grid; }
-.rail-quem small { color: #a9c9c5; font-weight: 400; }
+.rail-rodape {
+  margin-top: auto; display: grid; gap: 10px; padding: 12px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.rail-quem { display: grid; gap: 2px; min-width: 0; }
+.rail-quem strong { color: var(--branco); font-weight: 600; }
+.rail-quem small { color: #a9c9c5; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-sair {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35); border-radius: 10px; background: transparent; color: var(--branco);
+  font-weight: 600; cursor: pointer;
+}
+.rail-sair:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.6); }
 .rail .link { color: #d3e6e3; justify-self: start; }
 .conteudo { padding: 28px clamp(16px, 4vw, 48px) 48px; max-width: 980px; width: 100%; min-width: 0; }
 .topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
