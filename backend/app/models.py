@@ -257,3 +257,25 @@ class TourVisto(Base):
     __tablename__ = "tour_visto"
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
     visto_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+class PerfilClinica(Base):
+    """Respostas do onboarding guiado, uma linha por consultório. Personalizam a tela Início e
+    medem o funil (conclusão, início do teste, conversão para pago) por objetivo escolhido.
+    Sem linha = consultório ainda não passou pelo onboarding."""
+
+    __tablename__ = "perfil_clinica"
+    clinica_id: Mapped[int] = mapped_column(ForeignKey("clinica.id"), primary_key=True)
+    respostas: Mapped[str] = mapped_column(Text, default="{}")  # JSON validado em routers/onboarding.Respostas
+    objetivo: Mapped[str | None] = mapped_column(String(20), index=True)  # cópia de respostas.objetivo, para medir
+    etapa: Mapped[str] = mapped_column(String(20), default="acolhimento")  # tela onde parou; "fim" = saiu do fluxo
+    equipe: Mapped[str] = mapped_column(Text, default="[]")  # quem a clínica quer convidar (JSON)
+    config_feita: Mapped[str] = mapped_column(String(80), default="")  # "agenda,equipe,lembretes"
+    iniciado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    plano_visto_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # respondeu tudo e viu o plano
+    teste_iniciado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    teste_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    config_concluida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    primeira_vitoria_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    atualizado_por: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
