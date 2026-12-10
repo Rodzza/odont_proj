@@ -172,7 +172,7 @@ h1, h2 { margin: 0; letter-spacing: -0.01em; }
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0;
   }
   .marca, .rail-rodape { display: none; }
-  .rail-item { flex-direction: column; gap: 2px; padding: 8px 18px; font-size: 0.8rem; }
+  .rail-item { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 8px 2px; font-size: 0.72rem; }
   .conteudo { padding: 18px 16px 110px; }
   .duas { grid-template-columns: 1fr; gap: 0; }
   .semana-seta { width: 28px; }

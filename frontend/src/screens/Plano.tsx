@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { reais } from '../lib/dinheiro';
-import { acimaDe, type MeuPlano, type PlanoVenda } from '../lib/plano';
+import { RecursoBloqueado } from '../components/Upgrade';
+import { ValorDoMes } from '../components/ValorDoMes';
+import { acimaDe, recursosBloqueados, type MeuPlano, type PlanoVenda } from '../lib/plano';
 import './plano.css';
 
 const SITUACAO: Record<MeuPlano['situacao'], string> = {
@@ -50,6 +52,8 @@ export function Plano({ plano, aoMudar, retorno }: { plano: MeuPlano | null; aoM
 
   const fim = plano.fim_periodo ? new Date(plano.fim_periodo).toLocaleDateString('pt-BR') : null;
   const suspensa = plano.situacao === 'suspensa';
+  const bloqueados = recursosBloqueados(plano);
+  const verPlanos = () => document.querySelector('.planos')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
 
   return (
     <div className="pagina-plano">
@@ -76,6 +80,8 @@ export function Plano({ plano, aoMudar, retorno }: { plano: MeuPlano | null; aoM
           </button>
         )}
       </section>
+
+      <ValorDoMes />
 
       {ok && <p className="aviso" role="status">{ok}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
@@ -107,6 +113,7 @@ export function Plano({ plano, aoMudar, retorno }: { plano: MeuPlano | null; aoM
             >
               {atual ? <span className="plano-selo">Seu plano</span> : p.codigo === 'profissional' && <span className="plano-selo">Mais escolhido</span>}
               <h2>{p.nome}</h2>
+              {p.para_quem && <p className="plano-para">{p.para_quem}</p>}
               <span className="plano-preco">
                 {reais(p.preco)} <small>/mês</small>
               </span>
@@ -127,6 +134,16 @@ export function Plano({ plano, aoMudar, retorno }: { plano: MeuPlano | null; aoM
           );
         })}
       </div>
+      {bloqueados.length > 0 && (
+        <>
+          <h2 className="secao-plano">O que você libera subindo de plano</h2>
+          <div className="bloqueados">
+            {bloqueados.map((r) => (
+              <RecursoBloqueado key={r} recurso={r} aoVerPlanos={verPlanos} />
+            ))}
+          </div>
+        </>
+      )}
       <p className="muted pequeno">Cartão de crédito. Preços em reais, por consultório. Cancele quando quiser.</p>
     </div>
   );

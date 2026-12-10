@@ -1,0 +1,18 @@
+/* Tour de boas-vindas */
+.tour { position: fixed; inset: 0; z-index: 1000; }
+.tour-fundo { position: absolute; inset: 0; background: rgba(15, 30, 30, 0.55); }
+.tour-foco {
+  position: fixed; border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--branco), 0 0 0 9999px rgba(15, 30, 30, 0.55);
+  transition: all 0.2s ease;
+}
+.tour-cartao {
+  position: fixed; max-width: calc(100vw - 24px); display: grid; gap: 8px; padding: 18px 18px 14px;
+  background: var(--branco); border-radius: var(--raio); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+.tour-cartao h2 { font-size: 1.15rem; }
+.tour-cartao p { margin: 0; line-height: 1.45; }
+.tour-contador { font-size: 0.8rem; font-weight: 600; color: var(--cinza); }
+.tour-acoes { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.tour-nav { display: flex; gap: 8px; }
+.tour-nav .botao { min-height: 40px; padding: 0 16px; }

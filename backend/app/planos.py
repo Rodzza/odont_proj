@@ -38,6 +38,9 @@ class Plano:
     recursos: tuple[str, ...]
     destaques: tuple[str, ...] = field(default=())
     vendido: bool = True
+    # Para quem é o plano, em uma frase. Os planos sobem por dois eixos que o dentista
+    # reconhece sozinho: quantos dentistas atendem e quanto de gestão o consultório quer.
+    para_quem: str = ""
 
 
 PLANOS: dict[str, Plano] = {
@@ -45,15 +48,18 @@ PLANOS: dict[str, Plano] = {
         "essencial", "Essencial", 12900, 1, 1, BASICO,
         ("1 dentista + 1 secretária", "Agenda e confirmação pelo WhatsApp", "Prontuário, odontograma e periodontograma",
          "Orçamentos e contas a receber"),
+        para_quem="Para quem atende sozinho e quer largar o papel e o caderno de agenda.",
     ),
     "profissional": Plano(
         "profissional", "Profissional", 21900, 2, None, BASICO + PROFISSIONAL,
         ("Até 2 dentistas", "Tudo do Essencial", "Painel financeiro do mês", "Controle de materiais",
          "Lembrete automático pelo WhatsApp", "Lista \"precisa de atenção\""),
+        para_quem="Para quem quer saber quanto sobra no fim do mês e perder menos consultas.",
     ),
     "clinica": Plano(
         "clinica", "Clínica", 34900, None, None, TODOS,
         ("3 ou mais dentistas", "Tudo do Profissional", "Ortodontia e Implantodontia", "IA no prontuário"),
+        para_quem="Para clínicas com equipe e especialidades, que precisam de tudo num lugar só.",
     ),
     # Contas de antes da cobrança e testadores: tudo liberado, sem preço.
     "fundador": Plano("fundador", "Fundador", 0, None, None, TODOS, ("Tudo liberado",), vendido=False),

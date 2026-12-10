@@ -50,6 +50,7 @@ class PlanoOut(BaseModel):
     dentistas: int | None
     secretarias: int | None
     destaques: list[str]
+    para_quem: str
     disponivel: bool  # preço configurado na Stripe
 
 
@@ -156,7 +157,7 @@ def meu_plano(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)
         planos=[
             PlanoOut(
                 codigo=p.codigo, nome=p.nome, preco=p.preco, dentistas=p.dentistas, secretarias=p.secretarias,
-                destaques=list(p.destaques), disponivel=bool(pago and precos[p.codigo]),
+                destaques=list(p.destaques), para_quem=p.para_quem, disponivel=bool(pago and precos[p.codigo]),
             )
             for p in VENDIDOS
         ],

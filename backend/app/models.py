@@ -239,3 +239,11 @@ class Parcela(Base):
     pago_em: Mapped[date | None] = mapped_column(Date, index=True)
     forma: Mapped[str | None] = mapped_column(String(20))
     cancelada: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class TourVisto(Base):
+    """Usuário que já viu (ou pulou) o tour de boas-vindas. Sem linha = mostra o tour no próximo acesso."""
+
+    __tablename__ = "tour_visto"
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    visto_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)

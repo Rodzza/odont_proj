@@ -38,6 +38,7 @@ def _popular_a(client, a):
     evo = client.post(f"/pacientes/{pid}/evolucoes", json={"texto": "Anotação secreta A"}, headers=a).json()["id"]
     client.put(f"/pacientes/{pid}/odontograma/16", json={"situacao": "coroa", "faces": {}}, headers=a)
     exame = client.post(f"/pacientes/{pid}/periodontogramas", json={}, headers=a).json()["id"]
+    client.post("/ajuda/tour", headers=a)
     anexo = client.post(f"/pacientes/{pid}/anexos", files={"arquivo": ("raiox.png", PNG, "image/png")}, headers=a).json()["id"]
     ids = {
         "paciente_id": pid, "consulta_id": cid, "proc_id": proc, "orc_id": orc2, "item_id": trat,

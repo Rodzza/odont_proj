@@ -17,3 +17,10 @@
 .plano-cartao .botao { width: 100%; margin-top: 6px; }
 .plano-atual { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .faixa-plano { margin: 0 0 14px; }
+.plano-para { margin: 0; color: var(--cinza); line-height: 1.4; }
+.valor-mes { margin: 18px 0; padding: 18px 20px; border-radius: var(--raio); background: var(--ok-claro); }
+.valor-mes h2 { font-size: 1.05rem; margin-bottom: 8px; }
+.valor-mes ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.valor-mes small { display: block; }
+.bloqueados { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 18px; }
+.secao-plano { font-size: 1.1rem; margin-top: 24px; }
