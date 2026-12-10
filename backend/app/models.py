@@ -32,6 +32,16 @@ class Usuario(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
 
+class VersaoSessao(Base):
+    """Permite invalidar sessões no servidor sem guardar cada token. O JWT carrega a versão (`sv`)
+    de quando foi emitido; ao sair ou trocar a senha, a versão do usuário sobe e todo token com
+    versão anterior deixa de valer. Tabela nova (criada pelo create_all); não mexe nas existentes."""
+    __tablename__ = "versao_sessao"
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    versao: Mapped[int] = mapped_column(Integer, default=0)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
 class Paciente(Base):
     __tablename__ = "paciente"
     id: Mapped[int] = mapped_column(primary_key=True)

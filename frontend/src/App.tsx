@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Tour } from './components/Tour';
 import { BotaoUpgrade, DicaUpgrade } from './components/Upgrade';
 import { lerAjuda, marcarTourVisto, passosDoTour } from './lib/ajuda';
-import { lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
+import { api, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
 import { avisoDoPlano, mostraUpgrade, temRecurso, usePlano, type MeuPlano, type Recurso } from './lib/plano';
 import { Agenda } from './screens/Agenda';
 import { Ajuda } from './screens/Ajuda';
@@ -59,6 +59,8 @@ export function App() {
   }
 
   const sair = () => {
+    // Invalida a sessão no servidor (um token copiado para de valer); segue mesmo se a rede falhar.
+    void api('/auth/logout', { method: 'POST' }).catch(() => {});
     salvarSessao(null);
     setSessao(null);
   };

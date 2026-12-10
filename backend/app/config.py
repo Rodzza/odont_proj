@@ -15,7 +15,12 @@ class Settings(BaseSettings):
     # Endereço(s) do frontend, separados por vírgula, para o CORS.
     frontend_url: str = "http://localhost:5173"
     ambiente: str = "dev"  # dev | prod
-    # Pasta dos anexos (raio-X, fotos). Fora da pasta pública; só a API lê.
+    # Atrás de um proxy confiável (ex.: Render), lê o IP real do X-Forwarded-For para o limite de
+    # tentativas de login. Ligado sozinho em produção; em dev não há proxy.
+    confiar_proxy: bool | None = None
+    # Onde guardar os anexos (raio-X, fotos): "disco" (dev/teste) ou "supabase" (bucket privado em prod).
+    armazenamento: str = "disco"
+    # Pasta dos anexos quando armazenamento="disco". Fora da pasta pública; só a API lê.
     pasta_anexos: str = "./anexos"
     anexo_max_mb: int = 10
     # Stripe (pagamento das assinaturas). Sem a chave, a tela de planos aparece mas não cobra.
@@ -25,10 +30,18 @@ class Settings(BaseSettings):
     stripe_price_essencial: str = ""
     stripe_price_profissional: str = ""
     stripe_price_clinica: str = ""
+    # Bucket privado do Supabase Storage (quando armazenamento="supabase").
+    supabase_url: str = ""  # ex.: https://zzhxfsibznlznehaydsj.supabase.co
+    supabase_bucket: str = "anexos"
+    supabase_service_key: str = ""  # service_role; SÓ no servidor (Render), nunca no frontend
 
     @property
     def origens(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.frontend_url.split(",") if o.strip()]
+
+    @property
+    def atras_de_proxy(self) -> bool:
+        return self.ambiente == "prod" if self.confiar_proxy is None else self.confiar_proxy
 
 
 @lru_cache

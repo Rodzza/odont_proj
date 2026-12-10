@@ -79,9 +79,24 @@ Prontuário é dado de saúde (dado sensível na LGPD). Desde a primeira versão
 
 - toda tabela de negócio tem `clinica_id`, e um consultório nunca enxerga dado de outro (testado)
 - senhas com Argon2; segredos só em variáveis de ambiente; servidor recusa subir sem `SECRET_KEY`
-- respostas com `Cache-Control: no-store`, `X-Frame-Options: DENY` e CORS restrito ao site
+- respostas com `Cache-Control: no-store`, `X-Frame-Options: DENY`, `HSTS`, `Content-Security-Policy`, `Permissions-Policy` e CORS restrito ao site
+- limite de tamanho de requisição (corta corpo gigante antes de qualquer parsing ou login)
+- freio de força bruta no login em três frentes (e-mail+IP, e-mail e IP) contra ataque direcionado, giro de IP e password spraying
+- sessão revogável no servidor: sair ou trocar a senha invalida os tokens já emitidos (um token roubado para de valer)
 - trilha de auditoria de acessos e alterações
 - paciente não pode ser apagado pela API: a Lei 13.787/2018 exige guarda do prontuário por no mínimo 20 anos
+
+**Anexos (raio-X, fotos) — dado sensível:** em produção, guarde num bucket **privado** do Supabase
+Storage (`ARMAZENAMENTO=supabase` + `SUPABASE_URL`/`SUPABASE_BUCKET`/`SUPABASE_SERVICE_KEY`), na mesma
+região do banco (SP). O arquivo nunca tem link público: só o backend grava e lê, com a `service_role`
+key (que fica só no servidor), e cada abertura passa pela API com login e auditoria. O disco do Render
+é efêmero e não deve guardar prontuário. Em desenvolvimento, `ARMAZENAMENTO=disco` (padrão).
+
+**Deploy (Render):** suba a API atrás do proxy com `uvicorn app.main:app --proxy-headers --forwarded-allow-ips="*" --no-access-log`:
+- `--proxy-headers`/`--forwarded-allow-ips` para o IP do cliente chegar correto (usado no freio de login);
+- `--no-access-log` para o nome/CPF digitado na busca de pacientes (`GET /pacientes?busca=…`) **não** cair no log de acesso do servidor — dado sensível de saúde não deve ficar em log (LGPD). A trilha de auditoria fica no banco, com controle de acesso.
+
+O freio de login fica em memória — serve para **uma** instância; com mais de uma, mover para um store compartilhado (tabela no Postgres ou Redis). Se adicionar o Sentry, configure o scrubbing de PII (nomes, CPF, e-mail) antes de enviar eventos.
 
 ## Rodando localmente
 
