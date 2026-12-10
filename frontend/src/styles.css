@@ -217,6 +217,12 @@ h1, h2 { margin: 0; letter-spacing: -0.01em; }
 .simnao { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .simnao > span { flex: 1 1 240px; font-weight: 500; }
 .simnao .chip[aria-checked='true'] { background: var(--jaleco); border-color: var(--jaleco); color: var(--branco); }
+.anam-secao { border: 1.5px solid var(--linha); border-radius: var(--raio); background: var(--branco); margin-bottom: 14px; }
+.anam-secao > summary { padding: 14px 16px; font-weight: 700; cursor: pointer; color: var(--jaleco); }
+.anam-corpo { padding: 0 16px 6px; }
+.anam-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 14px; }
+.anam-declaracao { margin: 4px 0 14px; }
+.anam-salvar { position: sticky; bottom: 0; padding: 12px 0; background: var(--porcelana); }
 
 /* Odontograma */
 .odonto-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -446,3 +452,9 @@ iframe.anexo-ver { height: 75vh; background: var(--branco); }
 .pg-k--margem { border-color: var(--gengiva); }
 .pg-k--fundo { border-color: var(--jaleco); }
 .pg-k--jce { border-top-style: dashed; border-color: var(--cinza); }
+
+/* Anamnese no celular: pergunta numa linha, respostas juntas embaixo; botão salvar acima do menu */
+@media (max-width: 760px) {
+  .simnao > span { flex-basis: 100%; }
+  .anam-salvar { bottom: calc(66px + env(safe-area-inset-bottom)); }
+}

@@ -87,7 +87,7 @@ export const GUIA: SecaoGuia[] = [
     titulo: 'Prontuário (dentro do paciente)',
     resumo: 'Tudo o que foi visto e feito, em abas.',
     passos: [
-      'Anamnese: queixa, doenças, alergias e medicamentos. Os alertas aparecem em destaque antes de atender.',
+      'Anamnese no modelo da ficha padrão: informações do paciente, saúde geral, odontológica, oclusão, atividade física e exame físico. Os alertas aparecem em destaque antes de atender.',
       'Odontograma: toque no dente e marque a situação e as faces. O que for marcado como a fazer vira sugestão de orçamento.',
       'Periodontograma: registre profundidade de sondagem, sangramento e recessão; o gráfico e os índices saem sozinhos.',
       'Evolução: anote o que foi feito em cada atendimento. Anotação não se apaga; se errar, faça uma retificação.',

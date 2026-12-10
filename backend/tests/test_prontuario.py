@@ -30,6 +30,61 @@ def test_anamnese_recusa_condicao_desconhecida(client, auth):
     assert client.put(f"/pacientes/{pid}/anamnese", headers=auth, json={"doencas": ["inventada"]}).status_code == 422
 
 
+def test_anamnese_ficha_padrao_completa(client, auth):
+    pid = paciente(client, auth)
+    corpo = {
+        "numero_prontuario": "123", "sexo": "F", "estado_civil": "Casada", "profissao": "Professora",
+        "convenio": "Particular", "toma_medicamento": "sim", "medicamentos": "Losartana",
+        "tem_alergia": "nao_sei", "pressao": "controlada", "falta_de_ar": "nao", "diabetes": "sim",
+        "sangramento_excessivo": False, "cicatrizacao_complicada": "nao", "fez_cirurgia": "sim",
+        "gestante": "sim", "gestante_semanas": 12,
+        "saude": {"marcapasso": "sim", "asma": "sim", "sinusite": "nao_sei"},
+        "disturbio_pressao_qual": "hipertensão arterial", "queixa_principal": "Dor ao mastigar",
+        "reacao_anestesia": "sim", "reacao_anestesia_qual": "taquicardia", "gengiva_sangra": "durante_higiene",
+        "escovacoes_dia": 3, "fio_dental": "as_vezes", "fumante": "sim", "fumo_quantidade": "5 por dia",
+        "oclusao": {"dor_cabeca": "sim", "toque_prematuro": "nao_sei"},
+        "atividade_fisica": "sim", "atividade_frequencia": "3x", "atividade_duracao": "30min_1h",
+        "altura_cm": 165, "peso_kg": 62.5, "declaracao_confirmada": True,
+        "estado_geral": "Bom", "frequencia_cardiaca": 72, "pressao_arterial": "12/8",
+        "condicoes_pre_data": "2026-12-01", "condicoes_pre": "a: 16 OD restaurada", "condicoes_pos": "b: resina",
+    }
+    r = client.put(f"/pacientes/{pid}/anamnese", headers=auth, json=corpo)
+    assert r.status_code == 200, r.text
+    alertas = r.json()["alertas"]
+    for esperado in ("Gestante (12 semanas)", "Diabetes", "Marcapasso", "Pressão controlada com medicamento",
+                     "Já teve reação à anestesia: taquicardia"):
+        assert esperado in alertas
+    assert "Asma" not in alertas and "Sinusite" not in alertas
+    lido = client.get(f"/pacientes/{pid}/anamnese", headers=auth).json()
+    for k, v in corpo.items():
+        assert lido[k] == v, k
+
+
+def test_anamnese_recusa_valores_fora_da_ficha(client, auth):
+    pid = paciente(client, auth)
+    url = f"/pacientes/{pid}/anamnese"
+    for ruim in ({"saude": {"inventada": "sim"}}, {"oclusao": {"x": "sim"}}, {"saude": {"asma": "talvez"}},
+                 {"pressao": "altissima"}, {"gestante_semanas": 80}, {"fio_dental": "nunca"}, {"sexo": "X"}):
+        assert client.put(url, headers=auth, json=ruim).status_code == 422, ruim
+
+
+def test_anamnese_salva_no_formato_antigo_continua_valendo(client, auth):
+    """Antes, sim/não era true/false e asma, diabetes etc. vinham numa lista."""
+    from app.db import SessionLocal
+    from app.models import Anamnese, Paciente
+    pid = paciente(client, auth)
+    with SessionLocal() as db:
+        clinica = db.get(Paciente, pid).clinica_id
+        db.add(Anamnese(clinica_id=clinica, paciente_id=pid, respostas=(
+            '{"gestante": true, "fumante": false, "reacao_anestesia": true, '
+            '"doencas": ["diabetes", "asma", "osteoporose"]}')))
+        db.commit()
+    a = client.get(f"/pacientes/{pid}/anamnese", headers=auth).json()
+    assert a["gestante"] == "sim" and a["fumante"] == "nao" and a["diabetes"] == "sim"
+    assert a["saude"] == {"asma": "sim"} and a["doencas"] == ["osteoporose"]
+    assert "Gestante" in a["alertas"] and "Diabetes" in a["alertas"]
+
+
 # ---------- Evolução ----------
 
 def test_evolucao_e_imutavel_e_aceita_retificacao(client, auth):
