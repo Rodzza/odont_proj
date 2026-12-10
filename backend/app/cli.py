@@ -5,6 +5,9 @@ A senha é pedida no terminal (não fica no histórico).
 
 Plano manual (sem Stripe; ex.: cortesia, ou voltar alguém para Fundador):
      python -m app.cli plano --email ana@ex.com --plano essencial|profissional|clinica|fundador
+
+Funil do onboarding por objetivo (conclusão, teste, configuração, 1ª vitória, pagantes):
+     python -m app.cli funil
 """
 import argparse
 import getpass
@@ -51,6 +54,33 @@ def definir_plano(email: str, plano: str) -> str:
         return PLANOS[plano].nome
 
 
+def funil() -> list[dict]:
+    """Uma linha por objetivo escolhido no onboarding, com quantos consultórios chegaram a cada etapa.
+
+    Pagante = assinatura de plano vendido (Essencial, Profissional ou Clínica) ativa ou atrasada.
+    """
+    from .models import PerfilClinica
+    from .planos import ATIVA, ATRASADA, Assinatura
+
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        pagantes = set(db.scalars(select(Assinatura.clinica_id).where(
+            Assinatura.plano.in_(["essencial", "profissional", "clinica"]), Assinatura.situacao.in_([ATIVA, ATRASADA]),
+        )))
+        linhas: dict[str, dict] = {}
+        for p in db.scalars(select(PerfilClinica)):
+            obj = p.objetivo or "(sem objetivo)"
+            l = linhas.setdefault(obj, {"objetivo": obj, "comecaram": 0, "viram_plano": 0, "teste": 0,
+                                         "configuraram": 0, "vitoria": 0, "pagantes": 0})
+            l["comecaram"] += 1
+            l["viram_plano"] += p.plano_visto_em is not None
+            l["teste"] += p.teste_iniciado_em is not None
+            l["configuraram"] += p.config_concluida_em is not None
+            l["vitoria"] += p.primeira_vitoria_em is not None
+            l["pagantes"] += p.clinica_id in pagantes
+    return sorted(linhas.values(), key=lambda l: l["objetivo"])
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -62,7 +92,14 @@ def main() -> None:
     pl = sub.add_parser("plano")
     pl.add_argument("--email", required=True)
     pl.add_argument("--plano", required=True)
+    sub.add_parser("funil")
     a = p.parse_args()
+    if a.cmd == "funil":
+        cols = ("objetivo", "comecaram", "viram_plano", "teste", "configuraram", "vitoria", "pagantes")
+        print("  ".join(f"{c:>14}" for c in cols))
+        for l in funil():
+            print("  ".join(f"{l[c]:>14}" for c in cols))
+        return
     if a.cmd == "plano":
         try:
             print(f"Pronto: consultório de {a.email} no plano {definir_plano(a.email, a.plano)}.")

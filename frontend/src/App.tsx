@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Tour } from './components/Tour';
 import { BotaoUpgrade, DicaUpgrade } from './components/Upgrade';
-import { lerAjuda, marcarTourVisto, passosDoTour } from './lib/ajuda';
+import { marcarTourVisto, passosDoTour } from './lib/ajuda';
 import { api, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
+import { lerPerfil, salvarPerfil, type Etapa, type Perfil } from './lib/onboarding';
 import { avisoDoPlano, mostraUpgrade, temRecurso, usePlano, type MeuPlano, type Recurso } from './lib/plano';
 import { Agenda } from './screens/Agenda';
 import { Ajuda } from './screens/Ajuda';
 import { Financeiro } from './screens/Financeiro';
+import { Inicio } from './screens/Inicio';
 import { Login } from './screens/Login';
+import { Onboarding } from './screens/Onboarding';
 import { Pacientes } from './screens/Pacientes';
 import { Plano } from './screens/Plano';
 
 export const APP_NOME = 'DentFlow';
 
-type Aba = 'agenda' | 'pacientes' | 'financeiro' | 'plano' | 'ajuda';
+type Aba = 'inicio' | 'agenda' | 'pacientes' | 'financeiro' | 'plano' | 'ajuda';
 
 /** Recurso do plano de cima lembrado em cada tela (só aparece para quem não tem). */
 const DICA: Partial<Record<Aba, Recurso>> = { agenda: 'lembrete_whatsapp', financeiro: 'painel_financeiro' };
@@ -78,12 +81,21 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
   }, [retorno, recarregar]);
   const faixa = avisoDoPlano(plano);
 
-  // Tour no primeiro acesso de cada usuário; depois só pelo botão Ajuda.
+  // O onboarding guiado substitui o tour no primeiro acesso; o tour continua em Ajuda.
   const [tour, setTour] = useState(false);
+  // Perfil da clínica: undefined = carregando; null = sem resposta (segue sem onboarding).
+  const [perfil, setPerfil] = useState<Perfil | null | undefined>(undefined);
   useEffect(() => {
-    lerAjuda()
-      .then((a) => setTour(!a.tour_visto))
-      .catch(() => {}); // sem resposta: não atrapalha quem quer trabalhar
+    lerPerfil()
+      .then((p) => {
+        setPerfil(p);
+        if (p.concluido && !p.mostrar && !retorno) setAba('inicio'); // tela inicial personalizada
+      })
+      .catch(() => setPerfil(null)); // sem resposta: não atrapalha quem quer trabalhar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const retomar = useCallback((etapa: Etapa) => {
+    salvarPerfil({ etapa }).then(setPerfil).catch(() => {});
   }, []);
   const fimDoTour = useCallback(() => {
     setTour(false);
@@ -94,6 +106,18 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
   const dica = DICA[aba];
   const mostraDica = dica && !temRecurso(plano, dica) && !dicasFechadas.includes(dica);
 
+  if (perfil === undefined) return <p className="muted carregando-app">Carregando…</p>;
+  if (perfil?.mostrar) {
+    const pagante = !!plano && plano.plano !== 'fundador' && (plano.situacao === 'ativa' || plano.situacao === 'atrasada');
+    return (
+      <Onboarding perfil={perfil} clinica={sessao.clinica} pagante={pagante} aoSair={sair}
+        aoTerminar={(p) => {
+          setPerfil(p);
+          setAba(p.concluido ? 'inicio' : 'agenda');
+        }} />
+    );
+  }
+
   return (
     <div className="shell">
       <nav className="rail" aria-label="Menu principal">
@@ -101,6 +125,12 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
           <span className="marca-dente" aria-hidden="true" />
           <span>{APP_NOME}</span>
         </div>
+        {perfil?.concluido && (
+          <button type="button" className="rail-item" data-tour="inicio" aria-current={aba === 'inicio' ? 'page' : undefined} onClick={() => setAba('inicio')}>
+            <IconeInicio />
+            <span>Início</span>
+          </button>
+        )}
         <button type="button" className="rail-item" data-tour="agenda" aria-current={aba === 'agenda' ? 'page' : undefined} onClick={() => setAba('agenda')}>
           <IconeAgenda />
           <span>Agenda</span>
@@ -140,6 +170,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
         {mostraDica && (
           <DicaUpgrade recurso={dica} aoVerPlanos={() => setAba('plano')} aoFechar={() => setDicasFechadas((d) => [...d, dica])} />
         )}
+        {aba === 'inicio' && perfil?.concluido && <Inicio perfil={perfil} nome={sessao.nome} irPara={setAba} retomar={retomar} />}
         {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
         {aba === 'pacientes' && <Pacientes />}
         {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} />}
@@ -159,6 +190,14 @@ function FaixaPlano({ texto, plano, irPara }: { texto: string; plano: MeuPlano |
         Ver plano
       </button>
     </p>
+  );
+}
+
+function IconeInicio() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
   );
 }
 
