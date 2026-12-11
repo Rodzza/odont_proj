@@ -43,7 +43,10 @@ def _popular_a(client, a):
     orc2 = client.post(f"/pacientes/{pid}/orcamentos", json={"itens": [{"descricao": "Clareamento", "valor": 9000}]}, headers=a).json()["id"]
     apr = client.post(f"/orcamentos/{orc['id']}/aprovar", json={"parcelas": 2, "primeiro_vencimento": date.today().isoformat()}, headers=a).json()
     trat = client.post(f"/pacientes/{pid}/tratamentos", json={"descricao": "Ajuste A"}, headers=a).json()["id"]
-    client.put(f"/pacientes/{pid}/anamnese", json={"queixa": "dor"}, headers=a)
+    client.put(f"/pacientes/{pid}/anamnese", json={
+        "queixa_principal": "Queixa Secreta A", "rg": "0000000", "profissao": "Profissão Secreta A",
+        "saude": {"hepatite": "sim"}, "oclusao": {"dor_cabeca": "sim"}, "condicoes_pre": "Condição Secreta A",
+    }, headers=a)
     evo = client.post(f"/pacientes/{pid}/evolucoes", json={"texto": "Anotação secreta A"}, headers=a).json()["id"]
     client.put(f"/pacientes/{pid}/odontograma/16", json={"situacao": "coroa", "faces": {}}, headers=a)
     exame = client.post(f"/pacientes/{pid}/periodontogramas", json={}, headers=a).json()["id"]
@@ -72,7 +75,7 @@ CORPOS = {
     "/pacientes/{paciente_id}/tratamentos": {"descricao": "Invasor"},
     "/parcelas/{parcela_id}/pagar": {"forma": "pix", "pago_em": date.today().isoformat()},
     "/parcelas/{parcela_id}/estornar": {"motivo": "Invasor tentando estornar"},
-    "/pacientes/{paciente_id}/anamnese": {"queixa": "invasor"},
+    "/pacientes/{paciente_id}/anamnese": {"queixa_principal": "invasor", "saude": {"hepatite": "nao"}},
     "/pacientes/{paciente_id}/evolucoes": {"texto": "Invasor escreveu"},
     "/pacientes/{paciente_id}/odontograma/{numero}": {"situacao": "ausente", "faces": {}},
     "/pacientes/{paciente_id}/periodontogramas": {},
