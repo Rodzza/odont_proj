@@ -1,5 +1,5 @@
 /* Convites de upgrade */
-.rail .rail-upgrade { background: var(--gengiva); color: var(--branco); margin-top: 8px; }
+.rail .rail-upgrade { background: var(--gengiva); color: var(--branco); }
 .rail .rail-upgrade:hover { background: color-mix(in srgb, var(--gengiva) 88%, black); }
 .bloqueado {
   display: grid; gap: 6px; align-content: start; padding: 16px; border-radius: var(--raio);
@@ -20,9 +20,4 @@
 .dica-upgrade span { flex: 1; min-width: 200px; }
 .dica-upgrade .link { padding: 0; }
 .dica-fechar { border: 0; background: none; color: var(--cinza); font-size: 1.3rem; line-height: 1; padding: 4px 6px; cursor: pointer; }
-.rail-upgrade-curto { display: none; }
-@media (max-width: 760px) {
-  .rail .rail-upgrade { margin-top: 0; }
-  .rail-upgrade-longo { display: none; }
-  .rail-upgrade-curto { display: inline; }
-}
+.rail .rail-upgrade { margin-top: 8px; }

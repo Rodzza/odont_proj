@@ -8,6 +8,7 @@ import { Odontograma } from './Odontograma';
 import { Orcamentos } from './Orcamentos';
 import { Periodontograma } from './Periodontograma';
 import { Tratamentos } from './Tratamentos';
+import { useRolagemHorizontal } from '../lib/useRolagemHorizontal';
 
 type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'orcamentos' | 'tratamentos' | 'anexos';
 const ABAS: { id: AbaFicha; rotulo: string }[] = [
@@ -120,6 +121,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
   const [erro, setErro] = useState('');
   const [marcando, setMarcando] = useState(false);
   const [aba, setAba] = useState<AbaFicha>('dados');
+  const abasRef = useRolagemHorizontal<HTMLDivElement>(aba);
   const [alertas, setAlertas] = useState<string[]>([]);
 
   const carregar = useCallback(async () => {
@@ -199,7 +201,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
         </div>
       )}
 
-      <div className="abas" role="tablist" aria-label="Prontuário">
+      <div className="abas" role="tablist" aria-label="Prontuário" ref={abasRef}>
         {ABAS.map((a) => (
           <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} className="aba" onClick={() => setAba(a.id)}>
             {a.rotulo}

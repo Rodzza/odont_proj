@@ -47,16 +47,13 @@ export function DicaUpgrade({ recurso, aoVerPlanos, aoFechar }: { recurso: Recur
 }
 
 /** Botão de upgrade fixo no menu. */
-export function BotaoUpgrade({ onClick }: { onClick: () => void }) {
+export function BotaoUpgrade({ onClick, recolhido = false }: { onClick: () => void; recolhido?: boolean }) {
   return (
-    <button type="button" className="rail-item rail-upgrade" data-tour="upgrade" onClick={onClick}>
+    <button type="button" className="rail-item rail-upgrade" data-tour="upgrade" title={recolhido ? 'Fazer upgrade' : undefined} onClick={onClick}>
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <path d="M12 19V6M6.5 11.5 12 6l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span>
-        <span className="rail-upgrade-longo">Fazer upgrade</span>
-        <span className="rail-upgrade-curto">Upgrade</span>
-      </span>
+      <span className="rail-rotulo">Fazer upgrade</span>
     </button>
   );
 }
