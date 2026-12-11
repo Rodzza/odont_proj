@@ -21,7 +21,14 @@ ROTULO_DOENCA = {
     "epilepsia": "Epilepsia", "hepatite": "Hepatite", "problemas_renais": "Problemas renais",
     "disturbio_coagulacao": "Distúrbio de coagulação", "osteoporose": "Osteoporose", "ansiedade": "Ansiedade",
 }
-DOENCAS_ALERTA = {"diabetes", "hipertensao", "cardiopatia", "disturbio_coagulacao", "epilepsia", "hepatite"}
+DOENCAS_ALERTA = {"hipertensao", "cardiopatia", "disturbio_coagulacao"}
+# Problemas de saúde da ficha que mudam a conduta (anestésico, sangramento, profilaxia, biossegurança)
+SAUDE_ALERTA = {
+    "hepatite": "Hepatite", "tuberculose": "Tuberculose", "febre_reumatica": "Febre reumática",
+    "disturbio_pressao": "Distúrbio da pressão arterial", "marcapasso": "Marcapasso",
+    "protese_cardiaca": "Prótese cardíaca", "anemia": "Anemia", "epilepsia": "Epilepsia",
+    "neoplasias": "Neoplasia", "problemas_renais": "Problemas renais",
+}
 
 
 def alertas(a: AnamneseIn) -> list[str]:
@@ -29,12 +36,22 @@ def alertas(a: AnamneseIn) -> list[str]:
     out = []
     if a.alergias and a.alergias.strip():
         out.append(f"Alergia: {a.alergias.strip()}")
-    if a.reacao_anestesia:
-        out.append("Já teve reação à anestesia")
+    elif a.tem_alergia == "sim":
+        out.append("Alergia (não informada qual)")
+    if a.reacao_anestesia == "sim":
+        qual = (a.reacao_anestesia_qual or "").strip()
+        out.append(f"Já teve reação à anestesia: {qual}" if qual else "Já teve reação à anestesia")
     if a.sangramento_excessivo:
         out.append("Sangramento excessivo")
-    if a.gestante:
-        out.append("Gestante")
+    if a.gestante == "sim":
+        out.append(f"Gestante ({a.gestante_semanas} semanas)" if a.gestante_semanas else "Gestante")
+    if a.pressao in ("alta", "controlada"):
+        out.append("Pressão alta" if a.pressao == "alta" else "Pressão controlada com medicamento")
+    if a.problema_coracao and a.problema_coracao.strip() and a.problema_coracao.strip().lower() not in ("não", "nao", "n"):
+        out.append(f"Coração: {a.problema_coracao.strip()}")
+    if a.diabetes == "sim":
+        out.append("Diabetes")
+    out += [rotulo for k, rotulo in SAUDE_ALERTA.items() if a.saude.get(k) == "sim"]
     out += [ROTULO_DOENCA[d] for d in a.doencas if d in DOENCAS_ALERTA]
     return out
 
