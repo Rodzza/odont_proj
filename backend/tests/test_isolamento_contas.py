@@ -4,6 +4,7 @@ Varre TODAS as rotas do app: sem token / token inválido -> 401; com o token de
 outro consultório, usando os ids do consultório A -> nunca 2xx, e os dados de A
 continuam iguais depois do ataque.
 """
+import base64
 import re
 from datetime import date
 
@@ -17,6 +18,9 @@ from conftest import entrar
 # O webhook da Stripe não usa login: só aceita chamada assinada pela Stripe (test_planos.py).
 PUBLICAS = {("POST", "/auth/login"), ("GET", "/saude"), ("GET", "/health"), ("GET", "/"), ("POST", "/stripe/webhook")}
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+# Assinatura desenhada: PNG 1x1 válido não serve (lado mínimo 20 px); cabeçalho IHDR 300x120.
+ASSINATURA_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (300).to_bytes(4, "big") + (120).to_bytes(4, "big") + b"\x08\x06\x00\x00\x00" + b"\x00" * 40
+ASSINATURA = {"imagem": "data:image/png;base64," + base64.b64encode(ASSINATURA_PNG).decode(), "nome_assinante": "Paciente Secreto A", "confirmo": True}
 
 
 def _rotas():
@@ -55,8 +59,14 @@ def _popular_a(client, a):
     client.put("/onboarding", json={"respostas": {"papel": "dono", "objetivo": "faltas"}, "etapa": "equipe",
                                     "equipe": [{"nome": "Equipe Secreto A", "funcao": "secretaria"}]}, headers=a)
     anexo = client.post(f"/pacientes/{pid}/anexos", files={"arquivo": ("raiox.png", PNG, "image/png")}, headers=a).json()["id"]
+    # Assinatura do paciente na evolução e TCLE (modelo personalizado + termo assinado)
+    evo2 = client.post(f"/pacientes/{pid}/evolucoes", json={"texto": "Procedimento secreta A assinado"}, headers=a).json()["id"]
+    client.put("/termos/modelo", json={"titulo": "Termo Secreto A", "texto": "Texto do modelo Secreto A para {{paciente}}."}, headers=a)
+    termo = client.post(f"/pacientes/{pid}/termos", json={"titulo": "TCLE Secreto A", "texto": "Consentimento Secreto A do paciente.", "orcamento_id": orc["id"]}, headers=a).json()["id"]
+    assinatura = client.post(f"/termos/{termo}/assinatura", json=ASSINATURA, headers=a).json()["id"]
+    client.post(f"/evolucoes/{evo2}/assinatura", json=ASSINATURA, headers=a)
     ids = {
-        "paciente_id": pid, "consulta_id": cid, "proc_id": proc, "orc_id": orc2, "item_id": trat,
+        "paciente_id": pid, "evolucao_id": evo, "termo_id": termo, "assinatura_id": assinatura, "consulta_id": cid, "proc_id": proc, "orc_id": orc2, "item_id": trat,
         "parcela_id": apr["parcelas"][0]["id"], "exame_id": exame, "anexo_id": anexo, "numero": 16, "evo": evo,
     }
     return ids
@@ -80,6 +90,9 @@ CORPOS = {
     "/pacientes/{paciente_id}/odontograma/{numero}": {"situacao": "ausente", "faces": {}},
     "/pacientes/{paciente_id}/periodontogramas": {},
     "/periodontogramas/{exame_id}": {"data": date.today().isoformat()},
+    "/pacientes/{paciente_id}/termos": {"titulo": "Invasor", "texto": "Texto do invasor com mais de vinte letras"},
+    "/evolucoes/{evolucao_id}/assinatura": ASSINATURA,
+    "/termos/{termo_id}/assinatura": ASSINATURA,
 }
 
 
@@ -90,7 +103,8 @@ def _foto(client, a, ids):
         "/pacientes?todos=true", f"/pacientes/{pid}", "/consultas?de=2026-12-01&ate=2026-12-31", "/procedimentos",
         f"/pacientes/{pid}/orcamentos", f"/pacientes/{pid}/tratamentos", f"/pacientes/{pid}/anamnese",
         f"/pacientes/{pid}/evolucoes", f"/pacientes/{pid}/odontograma", f"/pacientes/{pid}/periodontogramas",
-        f"/pacientes/{pid}/anexos", "/onboarding",
+        f"/pacientes/{pid}/anexos", "/onboarding", f"/pacientes/{pid}/termos", "/termos/modelo",
+        f"/termos/{ids['termo_id']}", f"/assinaturas/{ids['assinatura_id']}/imagem",
     ]
     foto = {}
     for u in urls:
