@@ -279,4 +279,3 @@ class PerfilClinica(Base):
     primeira_vitoria_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     atualizado_por: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
     atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
-
