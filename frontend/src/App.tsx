@@ -4,10 +4,11 @@ import { MenuLateral, type ItemMenu } from './components/MenuLateral';
 import { DicaUpgrade } from './components/Upgrade';
 import { IconeAgenda, IconeAjuda, IconeFinanceiro, IconeInicio, IconePacientes, IconePlano } from './components/icones';
 import { marcarTourVisto, passosDoTour } from './lib/ajuda';
-import { api, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
+import { api, lerLogo, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
 import { lerPerfil, salvarPerfil, type Etapa, type Perfil } from './lib/onboarding';
 import { avisoDoPlano, mostraUpgrade, temRecurso, usePlano, type MeuPlano, type Recurso } from './lib/plano';
 import { Agenda } from './screens/Agenda';
+import { CriarConta } from './screens/CriarConta';
 import { Ajuda } from './screens/Ajuda';
 import { Financeiro } from './screens/Financeiro';
 import { Inicio } from './screens/Inicio';
@@ -50,11 +51,38 @@ function lerRetorno(): string | null {
   return RETORNO[v] ?? '';
 }
 
+/** Logo da clínica (armazenamento privado: vem pela API com o token, nunca por link público). */
+function useLogo(): string | undefined {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let local = '';
+    let vivo = true;
+    lerLogo()
+      .then((u) => {
+        local = u ?? '';
+        if (vivo) setUrl(u ?? undefined);
+        else if (u) URL.revokeObjectURL(u);
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+      if (local) URL.revokeObjectURL(local);
+    };
+  }, []);
+  return url;
+}
+
 export function App() {
   const [sessao, setSessao] = useState<Sessao | null>(lerSessao);
   const [retorno] = useState(lerRetorno);
   const [aba, setAba] = useState<Aba>(retorno === null ? 'agenda' : 'plano');
   const [aviso, setAviso] = useState('');
+  // Link direto para a tela de cadastro (site, anúncio, WhatsApp): .../#criar-conta
+  const [criando, setCriando] = useState(() => window.location.hash === '#criar-conta');
+  const irParaCadastro = (sim: boolean) => {
+    setCriando(sim);
+    window.history.replaceState(null, '', sim ? '#criar-conta' : window.location.pathname + window.location.search);
+  };
 
   useEffect(() => {
     quandoSessaoExpirar(() => {
@@ -63,9 +91,25 @@ export function App() {
     });
   }, []);
 
+  if (!sessao && criando) {
+    return (
+      <CriarConta
+        aoVoltar={() => irParaCadastro(false)}
+        aoCriar={(s) => {
+          // Conta nova não tem perfil: o Logado abre o onboarding guiado.
+          salvarSessao(s);
+          irParaCadastro(false);
+          setSessao(s);
+          setAviso('');
+        }}
+      />
+    );
+  }
+
   if (!sessao) {
     return (
       <Login
+        aoCriarConta={() => irParaCadastro(true)}
         aviso={aviso}
         onEntrar={(s) => {
           salvarSessao(s);
@@ -95,6 +139,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
     return () => window.clearTimeout(t);
   }, [retorno, recarregar]);
   const faixa = avisoDoPlano(plano);
+  const logo = useLogo();
 
   // O onboarding guiado substitui o tour no primeiro acesso; o tour continua em Ajuda.
   const [tour, setTour] = useState(false);
@@ -144,6 +189,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
         clinica={sessao.clinica}
         aoSair={sair}
         aoUpgrade={upgrade ? () => setAba('plano') : undefined}
+        logo={logo}
       />
       <main className="conteudo">
         {faixa && aba !== 'plano' && <FaixaPlano texto={faixa} plano={plano} irPara={() => setAba('plano')} />}

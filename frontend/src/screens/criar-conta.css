@@ -1,0 +1,49 @@
+/* Tela "Criar conta": mesmo fundo do login, cartão mais largo, em blocos */
+.login.cc { place-items: start center; padding: 24px 16px 48px; }
+.login-cartao.cc-cartao { width: min(620px, 100%); position: relative; }
+.cc-cartao h1 { margin-bottom: 6px; outline: none; }
+.cc-sub { margin: 0 0 18px; }
+.cc-voltar { position: absolute; top: 18px; right: 24px; padding: 8px 0; }
+.cc-bloco { border: 0; border-top: 1.5px solid var(--linha); margin: 0; padding: 18px 0 4px; min-width: 0; }
+.cc-bloco legend { font-weight: 700; color: var(--jaleco); padding: 0 8px 0 0; font-size: 1.02rem; }
+.cc-linha { display: grid; gap: 0 12px; align-items: start; }
+.cc .campo select { height: 46px; }
+.cc-2 { grid-template-columns: 1fr 1.4fr; }
+.cc-cidade { grid-template-columns: 1fr 96px; }
+.cc-cro { grid-template-columns: 110px 1fr; }
+.cc-cep { max-width: 220px; }
+.cc .campo > label { font-weight: 600; font-size: 0.92rem; }
+.campo select {
+  width: 100%; min-height: 46px; padding: 10px 12px; border: 1.5px solid var(--linha); border-radius: var(--raio-sm); background: var(--branco); font: inherit;
+}
+.campo select:focus { border-color: var(--jaleco); outline: none; box-shadow: 0 0 0 3px var(--jaleco-claro); }
+.campo [aria-invalid='true'] { border-color: #a3324c; }
+.cc-ajuda { color: var(--cinza); font-size: 0.85rem; }
+.cc-nota { display: block; margin: -6px 0 14px; }
+.cc-erro { color: #a3324c; font-size: 0.85rem; font-weight: 600; }
+.cc-ok { color: var(--ok); font-size: 0.88rem; font-weight: 600; }
+.cc-tipo { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.cc-tipo .chip[aria-checked='true'] { background: var(--jaleco); border-color: var(--jaleco); color: var(--branco); }
+.cc-logo { display: flex; align-items: center; gap: 16px; }
+.cc-logo-previa {
+  width: 76px; height: 76px; flex: none; border-radius: 16px; border: 1.5px dashed var(--linha); background: var(--porcelana);
+  display: grid; place-items: center; overflow: hidden; color: var(--linha);
+}
+.cc-logo-previa img { width: 100%; height: 100%; object-fit: contain; background: var(--branco); }
+.cc-logo-previa .marca-dente { width: 34px; height: 34px; }
+.cc-logo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.cc-logo-acoes .cc-ajuda { flex-basis: 100%; }
+.login-cartao .cc-logo-botao { width: auto; margin: 0; min-height: 42px; padding: 0 18px; display: inline-flex; align-items: center; position: relative; cursor: pointer; }
+.cc-logo-botao:focus-within { outline: 3px solid color-mix(in srgb, var(--jaleco) 55%, transparent); outline-offset: 2px; }
+.cc-arquivo { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.cc-aceite { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 8px; cursor: pointer; line-height: 1.4; }
+.cc-aceite input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--jaleco); }
+.cc-cartao > .botao { margin-top: 16px; min-height: 50px; }
+.login-convite { margin: 18px 0 0; text-align: center; color: var(--cinza); }
+.login-convite .link { padding: 4px; }
+@media (max-width: 520px) {
+  .cc-cartao { padding: 24px 18px; }
+  .cc-voltar { position: static; display: block; margin-bottom: 4px; }
+  .cc-2 { grid-template-columns: 1fr; }
+  .cc-cep { max-width: none; }
+}

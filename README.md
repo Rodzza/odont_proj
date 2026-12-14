@@ -59,6 +59,22 @@ tratamentos e financeiro. Roda no navegador e vira app Android com o mesmo códi
 
 Para cobrar de verdade: repita o passo 1 com o modo de teste desligado e troque as 5 variáveis no Render.
 
+## Criar conta (cadastro self-service)
+
+Tela "Criar conta" (link no login, ou direto em `.../#criar-conta`): nome e logo da clínica, CPF ou CNPJ,
+endereço (CEP preenche a rua), dentista responsável com CRO, e-mail, WhatsApp e senha. Depois disso a pessoa
+cai no onboarding guiado. Conta nova não tem assinatura, então segue como Fundador (mesma regra de hoje).
+
+- **CNPJ**: dígitos verificadores + consulta à Receita pela BrasilAPI (se cair, CNPJá aberto). Só CNPJ ativo.
+  Se as duas estiverem fora do ar, a conta é criada e o CNPJ fica `digitos_ok` para conferir depois.
+- **CPF**: só dígitos verificadores (não há API gratuita oficial). Consulta paga pode entrar em
+  `app/documentos.py::verificar_cpf` (ex.: Serpro Consulta CPF, ~R$ 0,63 por consulta).
+- **CRO**: UF + número. Os CROs não têm API pública oficial: a conta fica com CRO `pendente` até o suporte
+  conferir no site do CRO da UF. `python -m app.cli cro` lista os pendentes;
+  `python -m app.cli cro --email x --situacao verificado|recusado` marca.
+- Rotas públicas com limite por IP: 5 contas/hora e 30 consultas de CNPJ/CEP a cada 15 min.
+- Logo: JPG/PNG/WEBP até 2 MB, no mesmo armazenamento privado dos anexos; só sai pela API com login.
+
 ## Roadmap
 
 1. ~~Base: login, pacientes e agenda~~

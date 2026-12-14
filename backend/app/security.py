@@ -76,6 +76,9 @@ class _Janela:
     def zera(self, chave: str) -> None:
         self._eventos.pop(chave, None)
 
+    def zera_tudo(self) -> None:
+        self._eventos.clear()
+
 
 class LimiteTentativas:
     """Freio de força bruta em três frentes, para não depender de um único identificador:

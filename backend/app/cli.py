@@ -6,6 +6,10 @@ A senha é pedida no terminal (não fica no histórico).
 Plano manual (sem Stripe; ex.: cortesia, ou voltar alguém para Fundador):
      python -m app.cli plano --email ana@ex.com --plano essencial|profissional|clinica|fundador
 
+CRO das contas criadas pela tela "Criar conta" (os CROs não têm API pública: conferir no site do CRO da UF):
+     python -m app.cli cro                                   # lista quem está pendente
+     python -m app.cli cro --email ana@ex.com --situacao verificado|recusado
+
 Funil do onboarding por objetivo (conclusão, teste, configuração, 1ª vitória, pagantes):
      python -m app.cli funil
 """
@@ -81,6 +85,36 @@ def funil() -> list[dict]:
     return sorted(linhas.values(), key=lambda l: l["objetivo"])
 
 
+def cro_pendentes() -> list[dict]:
+    from .models import DadosClinica
+
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        linhas = db.execute(
+            select(DadosClinica, Usuario, Clinica).join(Clinica, Clinica.id == DadosClinica.clinica_id)
+            .join(Usuario, Usuario.clinica_id == DadosClinica.clinica_id).where(DadosClinica.cro_situacao == "pendente")
+            .order_by(DadosClinica.criado_em)
+        ).all()
+        return [{"email": u.email, "dentista": u.nome, "clinica": c.nome, "cro": f"CRO-{d.cro_uf} {d.cro_numero}",
+                 "documento": f"{'CPF' if d.tipo_pessoa == 'fisica' else 'CNPJ'} {d.documento} ({d.documento_situacao})"}
+                for d, u, c in linhas]
+
+
+def marcar_cro(email: str, situacao: str) -> None:
+    from .models import DadosClinica
+
+    if situacao not in ("verificado", "recusado", "pendente"):
+        raise ValueError("Situação deve ser verificado, recusado ou pendente.")
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        u = db.scalar(select(Usuario).where(Usuario.email == email.lower()))
+        d = db.get(DadosClinica, u.clinica_id) if u else None
+        if not d:
+            raise ValueError("Não há conta criada pela tela de cadastro com esse e-mail.")
+        d.cro_situacao = situacao
+        db.commit()
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -93,7 +127,21 @@ def main() -> None:
     pl.add_argument("--email", required=True)
     pl.add_argument("--plano", required=True)
     sub.add_parser("funil")
+    cr = sub.add_parser("cro")
+    cr.add_argument("--email")
+    cr.add_argument("--situacao")
     a = p.parse_args()
+    if a.cmd == "cro":
+        try:
+            if a.email and a.situacao:
+                marcar_cro(a.email, a.situacao)
+                print(f"Pronto: CRO de {a.email} marcado como {a.situacao}.")
+            else:
+                for l in cro_pendentes():
+                    print(f"{l['cro']:<16} {l['dentista']} <{l['email']}> - {l['clinica']} - {l['documento']}")
+        except ValueError as e:
+            sys.exit(str(e))
+        return
     if a.cmd == "funil":
         cols = ("objetivo", "comecaram", "viram_plano", "teste", "configuraram", "vitoria", "pagantes")
         print("  ".join(f"{c:>14}" for c in cols))

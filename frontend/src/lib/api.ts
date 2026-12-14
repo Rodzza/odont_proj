@@ -81,6 +81,15 @@ export async function api<T>(caminho: string, opcoes: { method?: string; body?: 
   return corpo as T;
 }
 
+/** Logo da clínica como endereço local (blob). null = sem logo. */
+export async function lerLogo(): Promise<string | null> {
+  const sessao = lerSessao();
+  if (!sessao) return null;
+  const r = await fetch(`${BASE}/clinica/logo`, { headers: { Authorization: `Bearer ${sessao.token}` } });
+  if (!r.ok) return null;
+  return URL.createObjectURL(await r.blob());
+}
+
 // Tipos da API
 export type Status = 'agendada' | 'confirmada' | 'atendida' | 'faltou' | 'cancelada';
 
