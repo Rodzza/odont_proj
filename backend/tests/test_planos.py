@@ -45,7 +45,10 @@ def stripe_ligada(monkeypatch):
 
     def mudar_sub(sid, **kw):
         chamadas["modify"] = kw
-        return Obj(_sub(sid, kw["items"][0]["price"], "active"))
+        sub = _sub(sid, kw["items"][0]["price"] if "items" in kw else "price_ess", "active")
+        if "cancel_at_period_end" in kw:
+            sub["cancel_at_period_end"] = kw["cancel_at_period_end"]
+        return Obj(sub)
 
     monkeypatch.setattr(stripe.checkout.Session, "create", criar_checkout)
     monkeypatch.setattr(stripe.billing_portal.Session, "create", criar_portal)
@@ -85,13 +88,13 @@ def test_conta_existente_e_fundador_com_tudo(client, auth):
 
 
 def test_sem_stripe_configurada_nao_cobra(client, auth):
-    r = client.post("/plano/checkout", json={"plano": "essencial"}, headers=auth)
+    r = client.post("/plano/checkout", json={"plano": "essencial", "aceite_condicoes": True}, headers=auth)
     assert r.status_code == 503
     assert client.post("/stripe/webhook", content=b"{}").status_code == 503
 
 
 def test_checkout_abre_pagamento_da_clinica_certa(client, auth, stripe_ligada):
-    r = client.post("/plano/checkout", json={"plano": "profissional"}, headers={**auth, "Origin": "http://localhost:5173"})
+    r = client.post("/plano/checkout", json={"plano": "profissional", "aceite_condicoes": True}, headers={**auth, "Origin": "http://localhost:5173"})
     assert r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com")
     kw = stripe_ligada["checkout"]
     assert kw["mode"] == "subscription" and kw["line_items"] == [{"price": "price_pro", "quantity": 1}]
@@ -99,7 +102,7 @@ def test_checkout_abre_pagamento_da_clinica_certa(client, auth, stripe_ligada):
     assert kw["customer_email"] == "ana@consultorio.com" and kw["api_key"] == "sk_test_falsa"
     assert kw["success_url"] == "http://localhost:5173/?plano=ok"
     # Origem estranha não vira link de volta
-    client.post("/plano/checkout", json={"plano": "essencial"}, headers={**auth, "Origin": "https://golpe.example"})
+    client.post("/plano/checkout", json={"plano": "essencial", "aceite_condicoes": True}, headers={**auth, "Origin": "https://golpe.example"})
     assert stripe_ligada["checkout"]["success_url"].startswith("http://localhost:5173/")
     # Ainda não pagou: continua Fundador
     assert client.get("/plano", headers=auth).json()["plano"] == "fundador"
@@ -133,7 +136,7 @@ def test_pagamento_ativa_plano_e_limita_recursos(client, auth, stripe_ligada):
 
 def test_troca_de_plano_usa_a_mesma_assinatura(client, auth, stripe_ligada):
     _assinar(client)
-    r = client.post("/plano/checkout", json={"plano": "profissional"}, headers=auth)
+    r = client.post("/plano/checkout", json={"plano": "profissional", "aceite_condicoes": True}, headers=auth)
     assert r.status_code == 200 and r.json()["url"] is None
     assert stripe_ligada["modify"]["items"] == [{"id": "si_1", "price": "price_pro"}]
     assert "checkout" not in stripe_ligada
@@ -152,7 +155,7 @@ def test_atraso_continua_usando_cancelamento_suspende(client, auth, stripe_ligad
     assert client.get("/pacientes", headers=auth).status_code == 200
     r = client.post("/pacientes", json={"nome": "Outro"}, headers=auth)
     assert r.status_code == 402 and "Plano" in r.json()["detail"]
-    assert client.post("/plano/checkout", json={"plano": "essencial"}, headers=auth).json()["url"]
+    assert client.post("/plano/checkout", json={"plano": "essencial", "aceite_condicoes": True}, headers=auth).json()["url"]
     assert stripe_ligada["checkout"]["customer"] == "cus_1"
 
     _evento(client, "customer.subscription.created", _sub("sub_2", "price_ess", "active"))

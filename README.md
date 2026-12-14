@@ -59,6 +59,22 @@ tratamentos e financeiro. Roda no navegador e vira app Android com o mesmo códi
 
 Para cobrar de verdade: repita o passo 1 com o modo de teste desligado e troque as 5 variáveis no Render.
 
+## Criar conta (cadastro self-service)
+
+Tela "Criar conta" (link no login, ou direto em `.../#criar-conta`): nome e logo da clínica, CPF ou CNPJ,
+endereço (CEP preenche a rua), dentista responsável com CRO, e-mail, WhatsApp e senha. Depois disso a pessoa
+cai no onboarding guiado. Conta nova não tem assinatura, então segue como Fundador (mesma regra de hoje).
+
+- **CNPJ**: dígitos verificadores + consulta à Receita pela BrasilAPI (se cair, CNPJá aberto). Só CNPJ ativo.
+  Se as duas estiverem fora do ar, a conta é criada e o CNPJ fica `digitos_ok` para conferir depois.
+- **CPF**: só dígitos verificadores (não há API gratuita oficial). Consulta paga pode entrar em
+  `app/documentos.py::verificar_cpf` (ex.: Serpro Consulta CPF, ~R$ 0,63 por consulta).
+- **CRO**: UF + número. Os CROs não têm API pública oficial: a conta fica com CRO `pendente` até o suporte
+  conferir no site do CRO da UF. `python -m app.cli cro` lista os pendentes;
+  `python -m app.cli cro --email x --situacao verificado|recusado` marca.
+- Rotas públicas com limite por IP: 5 contas/hora e 30 consultas de CNPJ/CEP a cada 15 min.
+- Logo: JPG/PNG/WEBP até 2 MB, no mesmo armazenamento privado dos anexos; só sai pela API com login.
+
 ## Roadmap
 
 1. ~~Base: login, pacientes e agenda~~
@@ -85,6 +101,24 @@ Prontuário é dado de saúde (dado sensível na LGPD). Desde a primeira versão
 - sessão revogável no servidor: sair ou trocar a senha invalida os tokens já emitidos (um token roubado para de valer)
 - trilha de auditoria de acessos e alterações
 - paciente não pode ser apagado pela API: a Lei 13.787/2018 exige guarda do prontuário por no mínimo 20 anos
+
+**Privacidade, cookies e cobrança justa (auditoria de 14/12/2026):**
+- Política de Privacidade, Termos de Uso, Política de Cookies e Perguntas frequentes abrem sem login em
+  `/#privacidade`, `/#termos`, `/#cookies` e `/#faq` (`frontend/src/screens/Legal.tsx`). Dados da empresa e
+  regras que só o dono sabe ficam em `frontend/src/lib/empresa.ts` como `[PREENCHER: …]`.
+- Aviso de cookies com Recusar/Aceitar/Personalizar (`components/BannerCookies.tsx`). Não há Analytics,
+  Pixel nem script de terceiros. Script opcional futuro **só** via `registrarOpcional()` em
+  `lib/consentimento.ts` (carrega depois do aceite), nunca direto no `index.html`.
+- Perfis: `dentista` (padrão) e `secretaria` (`python -m app.cli papel --email x --papel secretaria`).
+  Secretária não acessa prontuário clínico, não finaliza tratamento e não mexe na assinatura: bloqueio no
+  servidor (`lgpd.exige_dentista`). Rota clínica nova entra no `prontuario.router` ou usa `exige_dentista`.
+- Aceite dos Termos/Política (cadastro) e das condições da assinatura fica em `aceite_termos` (versão, data,
+  IP). Mudou o texto? Suba `VERSAO_*` em `backend/app/lgpd.py` e `VERSAO_LEGAL` em `lib/empresa.ts`.
+- Plano: valor total, renovação automática, cartão x Pix, **Cancelar assinatura** em um clique
+  (`POST /plano/cancelar`, fim do período pago) e **Pedir reembolso** (`POST /plano/reembolso`;
+  `python -m app.cli reembolsos` lista; o estorno é feito à mão no painel da Stripe). Checkout só com cartão.
+- Supabase: RLS ligado em todas as tabelas, sem políticas (a API pública não lê nada); o backend é dono das
+  tabelas e não passa pelo RLS. A cada subida, `lgpd.proteger_tabelas` liga o RLS em tabela nova.
 
 **Anexos (raio-X, fotos) — dado sensível:** em produção, guarde num bucket **privado** do Supabase
 Storage (`ARMAZENAMENTO=supabase` + `SUPABASE_URL`/`SUPABASE_BUCKET`/`SUPABASE_SERVICE_KEY`), na mesma

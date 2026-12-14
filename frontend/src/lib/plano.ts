@@ -34,6 +34,9 @@ export interface MeuPlano {
   pode_gerenciar: boolean;
   pagamento_configurado: boolean;
   planos: PlanoVenda[];
+  /** Cancelada para o fim do período pago: usa até cancela_em e não é cobrada de novo. */
+  cancelamento_agendado?: boolean;
+  cancela_em?: string | null;
 }
 
 export const temRecurso = (p: MeuPlano | null, r: Recurso): boolean => !p || p.recursos.includes(r);

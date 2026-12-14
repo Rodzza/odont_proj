@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BannerCookies } from './components/BannerCookies';
+import { Rodape } from './components/Rodape';
 import { Tour } from './components/Tour';
 import { MenuLateral, type ItemMenu } from './components/MenuLateral';
 import { DicaUpgrade } from './components/Upgrade';
 import { IconeAgenda, IconeAjuda, IconeFinanceiro, IconeInicio, IconePacientes, IconePlano } from './components/icones';
 import { marcarTourVisto, passosDoTour } from './lib/ajuda';
-import { api, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
+import { api, lerLogo, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
 import { lerPerfil, salvarPerfil, type Etapa, type Perfil } from './lib/onboarding';
 import { avisoDoPlano, mostraUpgrade, temRecurso, usePlano, type MeuPlano, type Recurso } from './lib/plano';
 import { Agenda } from './screens/Agenda';
+import { CriarConta } from './screens/CriarConta';
 import { Ajuda } from './screens/Ajuda';
 import { Financeiro } from './screens/Financeiro';
 import { Inicio } from './screens/Inicio';
+import { paginaDoEndereco, type PaginaLegal } from './lib/legal';
+import { Legal } from './screens/Legal';
 import { Login } from './screens/Login';
 import { Onboarding } from './screens/Onboarding';
 import { Pacientes } from './screens/Pacientes';
@@ -50,11 +55,64 @@ function lerRetorno(): string | null {
   return RETORNO[v] ?? '';
 }
 
+/** Logo da clínica (armazenamento privado: vem pela API com o token, nunca por link público). */
+function useLogo(): string | undefined {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let local = '';
+    let vivo = true;
+    lerLogo()
+      .then((u) => {
+        local = u ?? '';
+        if (vivo) setUrl(u ?? undefined);
+        else if (u) URL.revokeObjectURL(u);
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+      if (local) URL.revokeObjectURL(local);
+    };
+  }, []);
+  return url;
+}
+
+/** Aviso de cookies por cima de qualquer tela (com ou sem login). */
 export function App() {
+  return (
+    <>
+      <Telas />
+      <BannerCookies />
+    </>
+  );
+}
+
+/** Páginas legais (/#privacidade, /#termos, /#cookies, /#faq): abrem com ou sem login. */
+function usePaginaLegal(): [PaginaLegal | null, () => void] {
+  const [pagina, setPagina] = useState(() => paginaDoEndereco(window.location.hash));
+  useEffect(() => {
+    const ver = () => setPagina(paginaDoEndereco(window.location.hash));
+    window.addEventListener('hashchange', ver);
+    return () => window.removeEventListener('hashchange', ver);
+  }, []);
+  const fechar = () => {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setPagina(null);
+  };
+  return [pagina, fechar];
+}
+
+function Telas() {
+  const [legal, fecharLegal] = usePaginaLegal();
   const [sessao, setSessao] = useState<Sessao | null>(lerSessao);
   const [retorno] = useState(lerRetorno);
   const [aba, setAba] = useState<Aba>(retorno === null ? 'agenda' : 'plano');
   const [aviso, setAviso] = useState('');
+  // Link direto para a tela de cadastro (site, anúncio, WhatsApp): .../#criar-conta
+  const [criando, setCriando] = useState(() => window.location.hash === '#criar-conta');
+  const irParaCadastro = (sim: boolean) => {
+    setCriando(sim);
+    window.history.replaceState(null, '', sim ? '#criar-conta' : window.location.pathname + window.location.search);
+  };
 
   useEffect(() => {
     quandoSessaoExpirar(() => {
@@ -63,9 +121,27 @@ export function App() {
     });
   }, []);
 
+  if (legal) return <Legal pagina={legal} aoVoltar={fecharLegal} />;
+
+  if (!sessao && criando) {
+    return (
+      <CriarConta
+        aoVoltar={() => irParaCadastro(false)}
+        aoCriar={(s) => {
+          // Conta nova não tem perfil: o Logado abre o onboarding guiado.
+          salvarSessao(s);
+          irParaCadastro(false);
+          setSessao(s);
+          setAviso('');
+        }}
+      />
+    );
+  }
+
   if (!sessao) {
     return (
       <Login
+        aoCriarConta={() => irParaCadastro(true)}
         aviso={aviso}
         onEntrar={(s) => {
           salvarSessao(s);
@@ -95,6 +171,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
     return () => window.clearTimeout(t);
   }, [retorno, recarregar]);
   const faixa = avisoDoPlano(plano);
+  const logo = useLogo();
 
   // O onboarding guiado substitui o tour no primeiro acesso; o tour continua em Ajuda.
   const [tour, setTour] = useState(false);
@@ -144,6 +221,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
         clinica={sessao.clinica}
         aoSair={sair}
         aoUpgrade={upgrade ? () => setAba('plano') : undefined}
+        logo={logo}
       />
       <main className="conteudo">
         {faixa && aba !== 'plano' && <FaixaPlano texto={faixa} plano={plano} irPara={() => setAba('plano')} />}
@@ -152,10 +230,11 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
         )}
         {aba === 'inicio' && perfil?.concluido && <Inicio perfil={perfil} nome={sessao.nome} irPara={setAba} retomar={retomar} />}
         {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
-        {aba === 'pacientes' && <Pacientes />}
+        {aba === 'pacientes' && <Pacientes secretaria={sessao.papel === 'secretaria'} />}
         {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} />}
-        {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} />}
+        {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} secretaria={sessao.papel === 'secretaria'} />}
         {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
+        <Rodape compacto />
       </main>
       {tour && <Tour passos={passosDoTour(upgrade)} aoTerminar={fimDoTour} />}
     </div>

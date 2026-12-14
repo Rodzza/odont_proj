@@ -12,6 +12,8 @@ export interface Sessao {
   token: string;
   nome: string;
   clinica: string;
+  /** dentista | secretaria. Secretária não vê o prontuário clínico (o servidor também bloqueia). */
+  papel?: string;
 }
 
 // Versões antigas guardavam a sessão no localStorage (compartilhado por todas as
@@ -79,6 +81,15 @@ export async function api<T>(caminho: string, opcoes: { method?: string; body?: 
   }
   if (!r.ok) throw new ApiError(r.status, mensagem(corpo, r.status));
   return corpo as T;
+}
+
+/** Logo da clínica como endereço local (blob). null = sem logo. */
+export async function lerLogo(): Promise<string | null> {
+  const sessao = lerSessao();
+  if (!sessao) return null;
+  const r = await fetch(`${BASE}/clinica/logo`, { headers: { Authorization: `Bearer ${sessao.token}` } });
+  if (!r.ok) return null;
+  return URL.createObjectURL(await r.blob());
 }
 
 // Tipos da API

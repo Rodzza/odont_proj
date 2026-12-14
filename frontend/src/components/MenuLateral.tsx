@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react';
+import { lerPreferencia, salvarPreferencia } from '../lib/consentimento';
 import { BotaoUpgrade } from './Upgrade';
 import { IconeFechar, IconeMenu, IconeRecolher, IconeSair } from './icones';
 
@@ -35,20 +36,9 @@ function assinarModo(aviso: () => void) {
 const useModoTela = () => useSyncExternalStore(assinarModo, lerModo, () => 'largo' as Modo);
 
 const CHAVE = 'dentflow.menuRecolhido';
-function lerRecolhido(): boolean {
-  try {
-    return localStorage.getItem(CHAVE) === '1';
-  } catch {
-    return false;
-  }
-}
-function salvarRecolhido(v: boolean) {
-  try {
-    localStorage.setItem(CHAVE, v ? '1' : '0');
-  } catch {
-    /* sem armazenamento: vale só nesta visita */
-  }
-}
+// Preferência de tela: guardada de vez só com o aceite de cookies de preferência (lib/consentimento).
+const lerRecolhido = (): boolean => lerPreferencia(CHAVE) === '1';
+const salvarRecolhido = (v: boolean) => salvarPreferencia(CHAVE, v ? '1' : '0');
 
 /** "Dra. Ana Beatriz Carvalho" -> "AC" */
 const iniciais = (nome: string) => {
@@ -67,9 +57,11 @@ interface Props<A extends string> {
   /** Mostra o botão "Fazer upgrade" (só para quem não está no plano de cima). */
   aoUpgrade?: () => void;
   marca: string;
+  /** Endereço local da logo da clínica (quando enviada na criação da conta). */
+  logo?: string;
 }
 
-export function MenuLateral<A extends string>({ itens, aba, aoEscolher, nome, clinica, aoSair, aoUpgrade, marca }: Props<A>) {
+export function MenuLateral<A extends string>({ itens, aba, aoEscolher, nome, clinica, aoSair, aoUpgrade, marca, logo }: Props<A>) {
   const modo = useModoTela();
   const [recolhidoPref, setRecolhidoPref] = useState(lerRecolhido);
   const [aberto, setAberto] = useState(false); // menu inteiro por cima (tablet em pé e celular)
@@ -151,7 +143,7 @@ export function MenuLateral<A extends string>({ itens, aba, aoEscolher, nome, cl
         {aoUpgrade && <BotaoUpgrade recolhido={recolhido} onClick={() => { aoUpgrade(); setAberto(false); }} />}
         <div className="rail-rodape">
           <div className="rail-quem" title={recolhido ? `${nome} · ${clinica}` : undefined}>
-            <span className="rail-avatar" aria-hidden="true">{iniciais(nome)}</span>
+            <span className={`rail-avatar${logo ? ' com-logo' : ''}`} aria-hidden="true">{logo ? <img src={logo} alt="" /> : iniciais(nome)}</span>
             <span className="rail-rotulo rail-quem-texto">
               <strong title={nome}>{nome}</strong>
               <small title={clinica}>{clinica}</small>

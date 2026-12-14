@@ -42,6 +42,7 @@ class TokenOut(BaseModel):
     token: str
     nome: str
     clinica: str
+    papel: str = "dentista"  # dentista | secretaria (lgpd.py): a tela esconde o que o servidor já bloqueia
 
 
 class UsuarioOut(BaseModel):
@@ -50,6 +51,7 @@ class UsuarioOut(BaseModel):
     nome: str
     email: str
     cro: str | None
+    papel: str = "dentista"
 
 
 class PacienteIn(BaseModel):
@@ -326,6 +328,44 @@ class EvolucaoIn(BaseModel):
         return sorted(set(v))
 
 
+class AssinaturaIn(BaseModel):
+    """Assinatura desenhada na tela. `imagem` é um PNG em data URL (data:image/png;base64,...)."""
+
+    imagem: str = Field(min_length=30, max_length=400_000)
+    assinante: Literal["paciente", "responsavel"] = "paciente"
+    nome_assinante: str = Field(min_length=2, max_length=160)
+    confirmo: bool  # marcou "li e concordo" / "confirmo que o procedimento foi realizado"
+
+    @field_validator("nome_assinante")
+    @classmethod
+    def _nome(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Informe o nome de quem assina.")
+        return v
+
+    @field_validator("confirmo")
+    @classmethod
+    def _confirmo(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("A pessoa precisa confirmar a declaração antes de assinar.")
+        return v
+
+
+class AssinaturaOut(BaseModel):
+    id: int
+    assinante: str
+    nome_assinante: str
+    declaracao: str
+    assinado_em: Momento
+    registrado_por: str
+    ip: str | None
+    aparelho: str | None
+    hash_conteudo: str
+    hash_imagem: str
+    integro: bool  # o conteúdo atual ainda bate com o hash gravado na assinatura
+
+
 class EvolucaoOut(BaseModel):
     id: int
     texto: str
@@ -334,6 +374,48 @@ class EvolucaoOut(BaseModel):
     retificada_por: int | None = None
     autor: str
     criado_em: Momento
+    assinatura: AssinaturaOut | None = None
+
+
+class ModeloTermoIn(BaseModel):
+    titulo: str = Field(min_length=3, max_length=160)
+    texto: str = Field(min_length=20, max_length=30000)
+
+
+class ModeloTermoOut(ModeloTermoIn):
+    padrao: bool  # ainda é o texto padrão do sistema (o consultório não personalizou)
+    titulo_padrao: str
+    texto_padrao: str
+    campos: dict[str, str]  # {{campo}} disponíveis -> o que entra no lugar
+    atualizado_em: Momento | None = None
+
+
+class TermoPrevia(BaseModel):
+    titulo: str
+    texto: str
+    orcamento_id: int | None
+
+
+class TermoIn(BaseModel):
+    titulo: str = Field(min_length=3, max_length=160)
+    texto: str = Field(min_length=20, max_length=30000)
+    orcamento_id: int | None = None
+    substitui_id: int | None = None
+
+
+class TermoOut(BaseModel):
+    id: int
+    paciente_id: int
+    orcamento_id: int | None
+    versao: int
+    substitui_id: int | None
+    substituido_por: int | None = None
+    titulo: str
+    texto: str
+    autor: str
+    autor_cro: str | None = None
+    criado_em: Momento
+    assinatura: AssinaturaOut | None = None
 
 
 PERMANENTES = [q * 10 + n for q in (1, 2, 3, 4) for n in range(1, 9)]
@@ -530,6 +612,7 @@ class TratamentoOut(BaseModel):
     feito: bool
     feito_em: Momento | None
     criado_em: Momento
+    evolucao_id: int | None = None  # ao finalizar: a anotação criada na evolução (para colher a assinatura)
 
 
 class OrcamentoIn(BaseModel):

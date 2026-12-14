@@ -6,6 +6,7 @@ from ..db import get_db
 from ..deps import auditar, invalidar_sessoes, usuario_atual, versao_sessao
 from ..models import Clinica, Usuario
 from ..config import settings
+from ..lgpd import papel_de
 from ..schemas import Login, TokenOut, UsuarioOut
 from ..security import confere_senha, criar_token, hash_senha, ip_cliente, limite_login
 
@@ -31,7 +32,7 @@ def login(dados: Login, request: Request, db: Session = Depends(get_db)):
     db.commit()
     clinica = db.get(Clinica, u.clinica_id)
     token = criar_token(u.id, u.clinica_id, versao_sessao(db, u.id))
-    return TokenOut(token=token, nome=u.nome, clinica=clinica.nome if clinica else "")
+    return TokenOut(token=token, nome=u.nome, clinica=clinica.nome if clinica else "", papel=papel_de(db, u))
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -43,5 +44,7 @@ def logout(request: Request, u: Usuario = Depends(usuario_atual), db: Session = 
 
 
 @router.get("/eu", response_model=UsuarioOut)
-def eu(u: Usuario = Depends(usuario_atual)):
-    return u
+def eu(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    out = UsuarioOut.model_validate(u)
+    out.papel = papel_de(db, u)
+    return out
