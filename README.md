@@ -102,6 +102,24 @@ Prontuário é dado de saúde (dado sensível na LGPD). Desde a primeira versão
 - trilha de auditoria de acessos e alterações
 - paciente não pode ser apagado pela API: a Lei 13.787/2018 exige guarda do prontuário por no mínimo 20 anos
 
+**Privacidade, cookies e cobrança justa (auditoria de 14/12/2026):**
+- Política de Privacidade, Termos de Uso, Política de Cookies e Perguntas frequentes abrem sem login em
+  `/#privacidade`, `/#termos`, `/#cookies` e `/#faq` (`frontend/src/screens/Legal.tsx`). Dados da empresa e
+  regras que só o dono sabe ficam em `frontend/src/lib/empresa.ts` como `[PREENCHER: …]`.
+- Aviso de cookies com Recusar/Aceitar/Personalizar (`components/BannerCookies.tsx`). Não há Analytics,
+  Pixel nem script de terceiros. Script opcional futuro **só** via `registrarOpcional()` em
+  `lib/consentimento.ts` (carrega depois do aceite), nunca direto no `index.html`.
+- Perfis: `dentista` (padrão) e `secretaria` (`python -m app.cli papel --email x --papel secretaria`).
+  Secretária não acessa prontuário clínico, não finaliza tratamento e não mexe na assinatura: bloqueio no
+  servidor (`lgpd.exige_dentista`). Rota clínica nova entra no `prontuario.router` ou usa `exige_dentista`.
+- Aceite dos Termos/Política (cadastro) e das condições da assinatura fica em `aceite_termos` (versão, data,
+  IP). Mudou o texto? Suba `VERSAO_*` em `backend/app/lgpd.py` e `VERSAO_LEGAL` em `lib/empresa.ts`.
+- Plano: valor total, renovação automática, cartão x Pix, **Cancelar assinatura** em um clique
+  (`POST /plano/cancelar`, fim do período pago) e **Pedir reembolso** (`POST /plano/reembolso`;
+  `python -m app.cli reembolsos` lista; o estorno é feito à mão no painel da Stripe). Checkout só com cartão.
+- Supabase: RLS ligado em todas as tabelas, sem políticas (a API pública não lê nada); o backend é dono das
+  tabelas e não passa pelo RLS. A cada subida, `lgpd.proteger_tabelas` liga o RLS em tabela nova.
+
 **Anexos (raio-X, fotos) — dado sensível:** em produção, guarde num bucket **privado** do Supabase
 Storage (`ARMAZENAMENTO=supabase` + `SUPABASE_URL`/`SUPABASE_BUCKET`/`SUPABASE_SERVICE_KEY`), na mesma
 região do banco (SP). O arquivo nunca tem link público: só o backend grava e lê, com a `service_role`

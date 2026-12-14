@@ -1,9 +1,10 @@
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import Base, engine
-from . import planos  # noqa: F401  (registra a tabela assinatura)
+from . import cancelamento, planos  # noqa: F401  (registra as tabelas assinatura, cancelamento e reembolso)
+from .lgpd import exige_dentista, proteger_tabelas
 from .routers import cadastro  # Criar conta (cadastro self-service)
 from .erros import LimiteCorpo, instalar_tratadores
 from .routers import ajuda, assinatura, auth, consultas, financeiro, onboarding, pacientes, periodontograma, prontuario
@@ -54,12 +55,16 @@ def criar_app() -> FastAPI:
     def health():
         return {"ok": True}
 
-    for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router):
+    for r in (auth.router, pacientes.router, consultas.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router):
         app.include_router(r)
+    # Prontuário clínico (dado de saúde): só o perfil dentista, conferido no servidor.
+    for r in (prontuario.router, periodontograma.router):
+        app.include_router(r, dependencies=[Depends(exige_dentista)])
 
     app.include_router(cadastro.router)
 
     Base.metadata.create_all(engine)
+    proteger_tabelas(engine)  # Supabase: RLS ligado em toda tabela (inclusive as novas)
     return app
 
 

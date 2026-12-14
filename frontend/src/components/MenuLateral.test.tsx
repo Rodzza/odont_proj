@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { aceitarTudo } from '../lib/consentimento';
 import { MenuLateral, type ItemMenu } from './MenuLateral';
 
 const Icone = () => <svg aria-hidden="true" />;
@@ -22,7 +23,15 @@ describe('MenuLateral', () => {
     expect(sair).toHaveBeenCalled();
   });
 
+  it('sem aceite de cookies de preferência, lembra só nesta aba', () => {
+    render(<MenuLateral {...props} aoEscolher={() => {}} aoSair={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Recolher menu' }));
+    expect(localStorage.getItem('dentflow.menuRecolhido')).toBeNull();
+    expect(sessionStorage.getItem('dentflow.menuRecolhido')).toBe('1');
+  });
+
   it('recolhe só nos ícones e lembra a escolha', () => {
+    aceitarTudo();
     render(<MenuLateral {...props} aoEscolher={() => {}} aoSair={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Recolher menu' }));
     expect(screen.getByRole('navigation').hasAttribute('data-recolhido')).toBe(true);

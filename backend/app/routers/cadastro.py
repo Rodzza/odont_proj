@@ -25,6 +25,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import auditar, usuario_atual, versao_sessao
 from ..dados_clinica import DadosClinica
+from ..lgpd import VERSAO_PRIVACIDADE, VERSAO_TERMOS, registrar_aceite
 from ..models import Clinica, Usuario
 from ..schemas import TokenOut
 from ..security import _Janela, criar_token, hash_senha, ip_cliente, problema_na_senha
@@ -218,6 +219,9 @@ def criar_conta(dados: CadastroIn, request: Request, db: Session = Depends(get_d
         cro_situacao="pendente",
     ))
     db.flush()
+    # Prova do aceite: qual versão dos Termos e da Política, quando e de qual IP.
+    registrar_aceite(db, u, "termos", VERSAO_TERMOS, request)
+    registrar_aceite(db, u, "privacidade", VERSAO_PRIVACIDADE, request)
     auditar(db, u, "criar_conta", "clinica", c.id, request)
     db.commit()
     token = criar_token(u.id, c.id, versao_sessao(db, u.id))

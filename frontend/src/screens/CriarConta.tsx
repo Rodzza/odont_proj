@@ -4,6 +4,7 @@ import {
   cnpjValido, cpfValido, digitos, mascaraCep, mascaraDocumento, mascaraTelefone, problemaCro, problemaLogo,
   problemaSenha, problemaWhatsapp, UFS,
 } from '../lib/cadastro';
+import { Rodape } from '../components/Rodape';
 import './criar-conta.css';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '/api';
@@ -345,7 +346,11 @@ export function CriarConta({ aoCriar, aoVoltar }: { aoCriar: (s: Sessao, avisoLo
           {campo('senha', 'Crie uma senha', { type: 'password', autoComplete: 'new-password', maxLength: 200 }, 'Pelo menos 10 caracteres, com letras e números.')}
           <label className="cc-aceite">
             <input type="checkbox" checked={f.aceite} onChange={(e) => muda('aceite', e.target.checked)} aria-invalid={erros.aceite ? true : undefined} />
-            <span>Li e aceito os termos de uso e a política de privacidade do DentFlow.</span>
+            <span>
+              Li e aceito os <a href="/#termos" target="_blank" rel="noopener">Termos de Uso</a> e li a{' '}
+              <a href="/#privacidade" target="_blank" rel="noopener">Política de Privacidade</a> do DentFlow, que explica como
+              os dados da clínica e dos pacientes são tratados.
+            </span>
           </label>
           {erros.aceite && <small className="cc-erro">{erros.aceite}</small>}
         </fieldset>
@@ -355,6 +360,7 @@ export function CriarConta({ aoCriar, aoVoltar }: { aoCriar: (s: Sessao, avisoLo
           {enviando ? 'Criando a conta…' : 'Criar conta e continuar'}
         </button>
       </form>
+      <Rodape />
     </div>
   );
 }

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import auditar, usuario_atual
+from ..lgpd import exige_dentista
 from ..models import Dente, Evolucao, ItemOrcamento, Orcamento, Paciente, Parcela, Procedimento, Usuario
 from ..schemas import (
     Aprovacao,
@@ -310,7 +311,7 @@ def _tratamento(db: Session, u: Usuario, item_id: int) -> ItemOrcamento:
 
 
 @router.post("/tratamentos/{item_id}/finalizar", response_model=TratamentoOut)
-def finalizar(item_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def finalizar(item_id: int, request: Request, u: Usuario = Depends(exige_dentista), db: Session = Depends(get_db)):
     """Marca como feito e registra a anotação na evolução clínica (que não se apaga)."""
     i = _tratamento(db, u, item_id)
     if i.feito:
@@ -325,7 +326,7 @@ def finalizar(item_id: int, request: Request, u: Usuario = Depends(usuario_atual
 
 
 @router.post("/tratamentos/{item_id}/reabrir", response_model=TratamentoOut)
-def reabrir(item_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def reabrir(item_id: int, request: Request, u: Usuario = Depends(exige_dentista), db: Session = Depends(get_db)):
     """Desfaz o "finalizado" por engano. A anotação na evolução continua; registre uma correção lá se precisar."""
     i = _tratamento(db, u, item_id)
     if not i.feito:

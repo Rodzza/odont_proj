@@ -24,3 +24,18 @@
 .valor-mes small { display: block; }
 .bloqueados { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 18px; }
 .secao-plano { font-size: 1.1rem; margin-top: 24px; }
+/* Cobrança justa: total, renovação, formas de pagamento, cancelar e reembolso */
+.plano-total { color: var(--cinza); line-height: 1.35; }
+.plano-renovacao { margin-top: 4px; }
+.plano-gerenciar { display: flex; flex-wrap: wrap; gap: 10px; }
+.plano-confirmar ul { margin: 8px 0; padding-left: 18px; display: grid; gap: 4px; }
+.plano-aceite { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; line-height: 1.4; cursor: pointer; }
+.plano-aceite input { width: 20px; height: 20px; flex: none; margin-top: 1px; accent-color: var(--jaleco); }
+.plano-confirmar a, .pagina-plano a { color: var(--jaleco); font-weight: 600; }
+.plano-formas dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0 18px; }
+.plano-formas dl > div { background: var(--branco); border: 1.5px solid var(--linha); border-radius: var(--raio); padding: 14px 16px; }
+.plano-formas dt { font-weight: 700; }
+.plano-formas dd { margin: 4px 0 0; color: var(--cinza); line-height: 1.4; }
+.plano-reembolso { margin: 8px 0 18px; }
+.plano-reembolso textarea { width: 100%; min-height: 80px; padding: 10px 14px; border: 1.5px solid var(--linha); border-radius: var(--raio-sm); }
+.plano-pedidos { padding-left: 18px; color: var(--cinza); }

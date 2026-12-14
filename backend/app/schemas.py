@@ -42,6 +42,7 @@ class TokenOut(BaseModel):
     token: str
     nome: str
     clinica: str
+    papel: str = "dentista"  # dentista | secretaria (lgpd.py): a tela esconde o que o servidor já bloqueia
 
 
 class UsuarioOut(BaseModel):
@@ -50,6 +51,7 @@ class UsuarioOut(BaseModel):
     nome: str
     email: str
     cro: str | None
+    papel: str = "dentista"
 
 
 class PacienteIn(BaseModel):

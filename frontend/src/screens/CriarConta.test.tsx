@@ -109,4 +109,11 @@ describe('Criar conta', () => {
     await user.click(screen.getByRole('button', { name: 'Criar conta e continuar' }));
     expect(await screen.findByText(/Já existe uma conta com este e-mail/)).toBeInTheDocument();
   });
+
+  it('aceite começa desmarcado e tem link para os termos e a privacidade', () => {
+    render(<CriarConta aoCriar={() => {}} aoVoltar={() => {}} />);
+    expect(screen.getByRole('checkbox', { name: /Termos de Uso/ })).not.toBeChecked();
+    expect(screen.getByRole('link', { name: 'Termos de Uso' })).toHaveAttribute('href', '/#termos');
+    expect(screen.getByRole('link', { name: 'Política de Privacidade' })).toHaveAttribute('href', '/#privacidade');
+  });
 });

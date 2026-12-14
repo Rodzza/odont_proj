@@ -12,6 +12,8 @@ export interface Sessao {
   token: string;
   nome: string;
   clinica: string;
+  /** dentista | secretaria. Secretária não vê o prontuário clínico (o servidor também bloqueia). */
+  papel?: string;
 }
 
 // Versões antigas guardavam a sessão no localStorage (compartilhado por todas as

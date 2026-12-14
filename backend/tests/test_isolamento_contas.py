@@ -56,6 +56,8 @@ def _popular_a(client, a):
     # Perfil do onboarding com texto livre (nome da equipe) para conferir que B não enxerga
     client.put("/onboarding", json={"respostas": {"papel": "dono", "objetivo": "faltas"}, "etapa": "equipe",
                                     "equipe": [{"nome": "Equipe Secreto A", "funcao": "secretaria"}]}, headers=a)
+    # Pedido de reembolso com texto livre: B não pode ver na lista dele
+    client.post("/plano/reembolso", json={"motivo": "Reembolso Secreto A"}, headers=a)
     anexo = client.post(f"/pacientes/{pid}/anexos", files={"arquivo": ("raiox.png", PNG, "image/png")}, headers=a).json()["id"]
     ids = {
         "paciente_id": pid, "consulta_id": cid, "proc_id": proc, "orc_id": orc2, "item_id": trat,

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BannerCookies } from './components/BannerCookies';
+import { Rodape } from './components/Rodape';
 import { Tour } from './components/Tour';
 import { MenuLateral, type ItemMenu } from './components/MenuLateral';
 import { DicaUpgrade } from './components/Upgrade';
@@ -12,6 +14,8 @@ import { CriarConta } from './screens/CriarConta';
 import { Ajuda } from './screens/Ajuda';
 import { Financeiro } from './screens/Financeiro';
 import { Inicio } from './screens/Inicio';
+import { paginaDoEndereco, type PaginaLegal } from './lib/legal';
+import { Legal } from './screens/Legal';
 import { Login } from './screens/Login';
 import { Onboarding } from './screens/Onboarding';
 import { Pacientes } from './screens/Pacientes';
@@ -72,7 +76,33 @@ function useLogo(): string | undefined {
   return url;
 }
 
+/** Aviso de cookies por cima de qualquer tela (com ou sem login). */
 export function App() {
+  return (
+    <>
+      <Telas />
+      <BannerCookies />
+    </>
+  );
+}
+
+/** Páginas legais (/#privacidade, /#termos, /#cookies, /#faq): abrem com ou sem login. */
+function usePaginaLegal(): [PaginaLegal | null, () => void] {
+  const [pagina, setPagina] = useState(() => paginaDoEndereco(window.location.hash));
+  useEffect(() => {
+    const ver = () => setPagina(paginaDoEndereco(window.location.hash));
+    window.addEventListener('hashchange', ver);
+    return () => window.removeEventListener('hashchange', ver);
+  }, []);
+  const fechar = () => {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setPagina(null);
+  };
+  return [pagina, fechar];
+}
+
+function Telas() {
+  const [legal, fecharLegal] = usePaginaLegal();
   const [sessao, setSessao] = useState<Sessao | null>(lerSessao);
   const [retorno] = useState(lerRetorno);
   const [aba, setAba] = useState<Aba>(retorno === null ? 'agenda' : 'plano');
@@ -90,6 +120,8 @@ export function App() {
       setAviso('Sua sessão expirou. Entre de novo.');
     });
   }, []);
+
+  if (legal) return <Legal pagina={legal} aoVoltar={fecharLegal} />;
 
   if (!sessao && criando) {
     return (
@@ -198,10 +230,11 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
         )}
         {aba === 'inicio' && perfil?.concluido && <Inicio perfil={perfil} nome={sessao.nome} irPara={setAba} retomar={retomar} />}
         {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
-        {aba === 'pacientes' && <Pacientes />}
+        {aba === 'pacientes' && <Pacientes secretaria={sessao.papel === 'secretaria'} />}
         {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} />}
-        {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} />}
+        {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} secretaria={sessao.papel === 'secretaria'} />}
         {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
+        <Rodape compacto />
       </main>
       {tour && <Tour passos={passosDoTour(upgrade)} aoTerminar={fimDoTour} />}
     </div>

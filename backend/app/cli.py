@@ -10,6 +10,13 @@ CRO das contas criadas pela tela "Criar conta" (os CROs não têm API pública: 
      python -m app.cli cro                                   # lista quem está pendente
      python -m app.cli cro --email ana@ex.com --situacao verificado|recusado
 
+Perfil de acesso (secretária não vê prontuário clínico nem mexe na assinatura):
+     python -m app.cli papel --email sec@ex.com --papel secretaria|dentista
+
+Pedidos de reembolso (o reembolso em si é feito no painel da Stripe):
+     python -m app.cli reembolsos                                   # lista os abertos
+     python -m app.cli reembolsos --id 3 --situacao aprovado|negado
+
 Funil do onboarding por objetivo (conclusão, teste, configuração, 1ª vitória, pagantes):
      python -m app.cli funil
 """
@@ -115,6 +122,49 @@ def marcar_cro(email: str, situacao: str) -> None:
         db.commit()
 
 
+def definir_papel(email: str, papel: str) -> None:
+    from .lgpd import PAPEIS, PapelUsuario
+
+    if papel not in PAPEIS:
+        raise ValueError(f"Papel deve ser um de: {', '.join(PAPEIS)}.")
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        u = db.scalar(select(Usuario).where(Usuario.email == email.lower()))
+        if not u:
+            raise ValueError("Usuário não encontrado.")
+        p = db.get(PapelUsuario, u.id) or PapelUsuario(usuario_id=u.id, clinica_id=u.clinica_id)
+        p.papel = papel
+        db.add(p)
+        db.commit()
+
+
+def reembolsos(abertos: bool = True) -> list[dict]:
+    from .cancelamento import PedidoReembolso
+
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        q = select(PedidoReembolso, Usuario, Clinica).join(Usuario, Usuario.id == PedidoReembolso.usuario_id).join(
+            Clinica, Clinica.id == PedidoReembolso.clinica_id)
+        if abertos:
+            q = q.where(PedidoReembolso.situacao == "aberto")
+        return [{"id": p.id, "em": p.criado_em.strftime("%d/%m/%Y %H:%M"), "clinica": c.nome, "email": u.email,
+                 "motivo": p.motivo, "situacao": p.situacao} for p, u, c in db.execute(q.order_by(PedidoReembolso.id))]
+
+
+def responder_reembolso(pid: int, situacao: str) -> None:
+    from .cancelamento import PedidoReembolso
+    from .models import agora
+
+    if situacao not in ("aprovado", "negado"):
+        raise ValueError("Situação deve ser aprovado ou negado.")
+    with SessionLocal() as db:
+        p = db.get(PedidoReembolso, pid)
+        if not p:
+            raise ValueError("Pedido não encontrado.")
+        p.situacao, p.respondido_em = situacao, agora()
+        db.commit()
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -130,7 +180,31 @@ def main() -> None:
     cr = sub.add_parser("cro")
     cr.add_argument("--email")
     cr.add_argument("--situacao")
+    pa = sub.add_parser("papel")
+    pa.add_argument("--email", required=True)
+    pa.add_argument("--papel", required=True)
+    rb = sub.add_parser("reembolsos")
+    rb.add_argument("--id", type=int)
+    rb.add_argument("--situacao")
     a = p.parse_args()
+    if a.cmd == "papel":
+        try:
+            definir_papel(a.email, a.papel)
+            print(f"Pronto: {a.email} agora tem o perfil {a.papel}.")
+        except ValueError as e:
+            sys.exit(str(e))
+        return
+    if a.cmd == "reembolsos":
+        try:
+            if a.id and a.situacao:
+                responder_reembolso(a.id, a.situacao)
+                print(f"Pronto: pedido {a.id} marcado como {a.situacao}. Faça o estorno no painel da Stripe se aprovado.")
+            else:
+                for l in reembolsos():
+                    print(f"#{l['id']} {l['em']} {l['clinica']} <{l['email']}>: {l['motivo']}")
+        except ValueError as e:
+            sys.exit(str(e))
+        return
     if a.cmd == "cro":
         try:
             if a.email and a.situacao:
