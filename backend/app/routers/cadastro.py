@@ -24,7 +24,8 @@ from .. import armazenamento, documentos as docs
 from ..config import settings
 from ..db import get_db
 from ..deps import auditar, usuario_atual, versao_sessao
-from ..models import Clinica, DadosClinica, Usuario
+from ..dados_clinica import DadosClinica
+from ..models import Clinica, Usuario
 from ..schemas import TokenOut
 from ..security import _Janela, criar_token, hash_senha, ip_cliente, problema_na_senha
 

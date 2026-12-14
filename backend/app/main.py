@@ -4,8 +4,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .db import Base, engine
 from . import planos  # noqa: F401  (registra a tabela assinatura)
+from .routers import cadastro  # Criar conta (cadastro self-service)
 from .erros import LimiteCorpo, instalar_tratadores
-from .routers import ajuda, assinatura, auth, cadastro, consultas, financeiro, onboarding, pacientes, periodontograma, prontuario
+from .routers import ajuda, assinatura, auth, consultas, financeiro, onboarding, pacientes, periodontograma, prontuario
 
 
 def criar_app() -> FastAPI:
@@ -53,8 +54,10 @@ def criar_app() -> FastAPI:
     def health():
         return {"ok": True}
 
-    for r in (auth.router, cadastro.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router):
+    for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router):
         app.include_router(r)
+
+    app.include_router(cadastro.router)
 
     Base.metadata.create_all(engine)
     return app

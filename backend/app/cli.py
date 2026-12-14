@@ -86,7 +86,7 @@ def funil() -> list[dict]:
 
 
 def cro_pendentes() -> list[dict]:
-    from .models import DadosClinica
+    from .dados_clinica import DadosClinica
 
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
@@ -101,7 +101,7 @@ def cro_pendentes() -> list[dict]:
 
 
 def marcar_cro(email: str, situacao: str) -> None:
-    from .models import DadosClinica
+    from .dados_clinica import DadosClinica
 
     if situacao not in ("verificado", "recusado", "pendente"):
         raise ValueError("Situação deve ser verificado, recusado ou pendente.")
