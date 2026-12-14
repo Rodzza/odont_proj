@@ -7,10 +7,11 @@ import { ConsultaForm } from './ConsultaForm';
 import { Odontograma } from './Odontograma';
 import { Orcamentos } from './Orcamentos';
 import { Periodontograma } from './Periodontograma';
+import { Termos } from './Termos';
 import { Tratamentos } from './Tratamentos';
 import { useRolagemHorizontal } from '../lib/useRolagemHorizontal';
 
-type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'orcamentos' | 'tratamentos' | 'anexos';
+type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'orcamentos' | 'tratamentos' | 'termos' | 'anexos';
 const ABAS: { id: AbaFicha; rotulo: string }[] = [
   { id: 'dados', rotulo: 'Dados' },
   { id: 'anamnese', rotulo: 'Anamnese' },
@@ -18,6 +19,7 @@ const ABAS: { id: AbaFicha; rotulo: string }[] = [
   { id: 'periodontograma', rotulo: 'Periodontograma' },
   { id: 'orcamentos', rotulo: 'Orçamentos' },
   { id: 'tratamentos', rotulo: 'Tratamentos' },
+  { id: 'termos', rotulo: 'Termos (TCLE)' },
   { id: 'anexos', rotulo: 'Anexos' },
 ];
 /** Abas que a secretária vê: o prontuário clínico (dado de saúde) é só do dentista, e o servidor também bloqueia. */
@@ -216,6 +218,7 @@ function Ficha({ id, secretaria, onVoltar, onEditar }: { id: number; secretaria:
       {aba === 'periodontograma' && <Periodontograma pacienteId={p.id} />}
       {aba === 'orcamentos' && <Orcamentos pacienteId={p.id} />}
       {aba === 'tratamentos' && <Tratamentos pacienteId={p.id} />}
+      {aba === 'termos' && <Termos pacienteId={p.id} />}
       {aba === 'anexos' && <Anexos pacienteId={p.id} />}
 
       {aba === 'dados' && (

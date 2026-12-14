@@ -318,11 +318,14 @@ def finalizar(item_id: int, request: Request, u: Usuario = Depends(exige_dentist
         raise HTTPException(status.HTTP_409_CONFLICT, "Este tratamento já foi finalizado.")
     i.feito, i.feito_em = True, datetime.now(timezone.utc)
     texto = f"Tratamento finalizado: {i.descricao}" + (f" (faces {i.faces})" if i.faces else "")
-    db.add(Evolucao(clinica_id=u.clinica_id, paciente_id=i.paciente_id, usuario_id=u.id, texto=texto, dentes=str(i.dente) if i.dente else None))
+    evo = Evolucao(clinica_id=u.clinica_id, paciente_id=i.paciente_id, usuario_id=u.id, texto=texto, dentes=str(i.dente) if i.dente else None)
+    db.add(evo)
     auditar(db, u, "finalizar", "tratamento", i.id, request)
     db.commit()
     db.refresh(i)
-    return _tratamento_out(i, _autores(db, u))
+    out = _tratamento_out(i, _autores(db, u))
+    out.evolucao_id = evo.id  # a tela oferece colher a assinatura do paciente nessa anotação
+    return out
 
 
 @router.post("/tratamentos/{item_id}/reabrir", response_model=TratamentoOut)

@@ -43,6 +43,7 @@ def test_secretaria_nao_ve_prontuario_clinico_no_servidor(client, auth):
         ("GET", f"/pacientes/{pid}/odontograma"), ("PUT", f"/pacientes/{pid}/odontograma/16"),
         ("GET", f"/pacientes/{pid}/anexos"), ("GET", f"/anexos/{anexo}/arquivo"), ("POST", f"/anexos/{anexo}/arquivar"),
         ("GET", f"/pacientes/{pid}/periodontogramas"), ("POST", f"/pacientes/{pid}/periodontogramas"),
+        ("GET", f"/pacientes/{pid}/termos"), ("GET", "/termos/modelo"),  # TCLE (PR 21)
         ("POST", "/tratamentos/1/finalizar"), ("POST", "/tratamentos/1/reabrir"),  # escreve na evolução
         ("POST", "/plano/checkout"), ("POST", "/plano/portal"), ("POST", "/plano/cancelar"),
         ("POST", "/plano/reembolso"), ("GET", "/plano/reembolsos"),
