@@ -226,3 +226,152 @@ export interface Tratamento {
   feito_em: string | null;
   criado_em: string;
 }
+
+// Gestão: painel do mês, despesas, materiais (centavos)
+export type CategoriaDespesa = 'aluguel' | 'pessoal' | 'material' | 'laboratorio' | 'contas' | 'impostos' | 'equipamento' | 'marketing' | 'outros';
+export interface Despesa {
+  id: number;
+  descricao: string;
+  categoria: CategoriaDespesa;
+  valor: number;
+  data: string;
+  recorrente: boolean;
+  encerrada_em: string | null;
+}
+export type DespesaIn = Omit<Despesa, 'id' | 'encerrada_em'>;
+export interface Material {
+  id: number;
+  nome: string;
+  unidade: string;
+  custo: number;
+  estoque: number;
+  estoque_minimo: number;
+  ativo: boolean;
+}
+export interface FichaItem {
+  material_id: number;
+  quantidade: number;
+  nome: string;
+  unidade: string;
+  custo: number;
+}
+export type OrigemValor = 'definido' | 'tabela' | 'orcamento' | 'sem_preco';
+export interface ValorConsulta {
+  consulta_id: number;
+  procedimento_id: number | null;
+  valor: number;
+  origem: OrigemValor;
+  pago_em: string | null;
+  forma: string | null;
+}
+export interface ConsultaPainel {
+  id: number;
+  inicio: string;
+  paciente_nome: string;
+  procedimento: string | null;
+  status: Status;
+  valor: number;
+  origem: OrigemValor;
+  custo_material: number;
+  pago_em: string | null;
+}
+export interface MaterialComprar {
+  material_id: number;
+  nome: string;
+  unidade: string;
+  estoque: number;
+  estoque_minimo: number;
+  consumo_previsto: number;
+  comprar: number;
+  custo_estimado: number;
+}
+export interface PrecoViavel {
+  procedimento_id: number;
+  nome: string;
+  valor: number;
+  custo_material: number;
+  custo_fixo: number;
+  minimo: number;
+  sugerido: number;
+  margem_atual: number | null;
+  tem_ficha: boolean;
+}
+export interface PainelMes {
+  mes: string;
+  recebido: number;
+  recebido_parcelas: number;
+  recebido_consultas: number;
+  a_receber_parcelas: number;
+  a_receber_consultas: number;
+  previsao: number;
+  pode_entrar: number;
+  despesas: number;
+  despesas_fixas: number;
+  despesas_por_categoria: Record<string, number>;
+  saldo_previsto: number;
+  material_previsto: number;
+  atendimentos_base: number;
+  margem: number;
+  consultas: ConsultaPainel[];
+  comprar: MaterialComprar[];
+  precos: PrecoViavel[];
+}
+// IA (Claude)
+export type CorTriagem = 'verde' | 'amarelo' | 'laranja' | 'vermelho';
+export interface Triagem {
+  cor: CorTriagem;
+  prazo: string;
+  motivo: string;
+  sinais_de_alerta: string[];
+  orientacao_paciente: string;
+}
+export interface LeituraAnexo {
+  tipo_documento: string;
+  resumo: string;
+  achados: string[];
+  texto_extraido: string;
+  pontos_para_conferir: string[];
+  qualidade: 'boa' | 'regular' | 'ruim';
+}
+export interface AnaliseIA<T = unknown> {
+  id: number;
+  tipo: 'triagem' | 'anexo' | 'resumo';
+  anexo_id: number | null;
+  entrada: string | null;
+  resultado: T;
+  modelo: string;
+  criado_em: string;
+}
+export interface FonteIA {
+  id: string;
+  titulo: string;
+  texto: string;
+}
+export interface ResumoIA {
+  resumo: string;
+  alertas: string[];
+  pendencias: string[];
+  historico: string[];
+  fontes: string[];
+  fontes_detalhe: FonteIA[];
+}
+export interface RespostaChatIA {
+  resposta: string;
+  fontes: string[];
+  sem_informacao: boolean;
+  fontes_detalhe: FonteIA[];
+}
+export interface MensagemIA {
+  papel: 'user' | 'assistant';
+  texto: string;
+}
+
+/** Histórico que vai para a IA: só as últimas trocas (o servidor aceita até 30 mensagens de até 4000 letras). */
+export const historicoParaIA = (msgs: MensagemIA[]): MensagemIA[] =>
+  msgs.slice(-12).map(({ papel, texto }) => ({ papel, texto: texto.slice(0, 4000) }));
+export interface BuscaIA {
+  resposta: string;
+  sem_informacao: boolean;
+  pacientes: { paciente_id: number; nome: string; motivo: string; fontes: string[] }[];
+  trechos: { id: string; paciente_id: number; paciente_nome: string; origem: string; texto: string; similaridade: number }[];
+}

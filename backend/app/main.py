@@ -1,13 +1,23 @@
+import logging
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
+from .routers import gestao  # painel financeiro, despesas e materiais
+from sqlalchemy import text
+
 from .db import Base, engine
 from . import cancelamento, planos  # noqa: F401  (registra as tabelas assinatura, cancelamento e reembolso)
 from .lgpd import exige_dentista, proteger_tabelas
 from .routers import cadastro  # Criar conta (cadastro self-service)
+from .routers import permissoes  # o que o dentista libera para a secretária
 from .erros import LimiteCorpo, instalar_tratadores
 from .routers import ajuda, assinatura, auth, consentimento, consultas, financeiro, onboarding, pacientes, periodontograma, prontuario
+from . import models_especialidades  # noqa: F401  (tabelas das especialidades em stand-by)
+from .routers import ortodontia
+from .ia import vetores  # registra a tabela trecho_vetor
+from .routers import ia
 
 
 def criar_app() -> FastAPI:
@@ -55,15 +65,29 @@ def criar_app() -> FastAPI:
     def health():
         return {"ok": True}
 
-    for r in (auth.router, pacientes.router, consultas.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router):
+    for r in (auth.router, pacientes.router, consultas.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router, ortodontia.router_modulos, ia.router):
         app.include_router(r)
     # Prontuário clínico e TCLE (dado de saúde): só o perfil dentista, conferido no servidor.
-    for r in (prontuario.router, periodontograma.router, consentimento.router):
+    for r in (prontuario.router, periodontograma.router, consentimento.router, ortodontia.router, ia.router_clinico, ia.router_historico):
         app.include_router(r, dependencies=[Depends(exige_dentista)])
 
     app.include_router(cadastro.router)
+    app.include_router(permissoes.router)
 
-    Base.metadata.create_all(engine)
+    app.include_router(gestao.router)
+    # A busca entre pacientes precisa do pgvector. Se o banco não tiver a extensão, o resto do
+    # sistema sobe normal e só a tabela trecho_vetor fica de fora (a busca responde erro).
+    vetor = vetores.TrechoVetor.__table__
+    Base.metadata.create_all(engine, tables=[t for t in Base.metadata.sorted_tables if t is not vetor])
+    try:
+        with engine.begin() as c:
+            if engine.dialect.name == "postgresql":
+                c.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            vetor.create(c, checkfirst=True)
+            if engine.dialect.name == "postgresql":
+                c.execute(text("CREATE INDEX IF NOT EXISTS ix_trecho_hnsw ON trecho_vetor USING hnsw (embedding vector_cosine_ops)"))
+    except Exception as e:  # sem pgvector ou sem permissão
+        logging.getLogger(__name__).warning("Busca entre pacientes desligada: pgvector indisponível (%s)", type(e).__name__)
     proteger_tabelas(engine)  # Supabase: RLS ligado em toda tabela (inclusive as novas)
     return app
 
