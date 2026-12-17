@@ -20,7 +20,7 @@ from datetime import datetime
 
 import httpx
 from fastapi import HTTPException, status
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, delete, select
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, delete, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.types import TypeDecorator
 
@@ -72,12 +72,22 @@ class TrechoVetor(Base):
 
 
 class BuscaIndisponivel(HTTPException):
-    def __init__(self, msg="Busca entre pacientes desligada: defina VOYAGE_API_KEY no .env do servidor."):
+    def __init__(self, msg="A busca entre pacientes ainda não foi ligada no DentFlow. Assim que for ligada, ela passa a funcionar."):
         super().__init__(status.HTTP_503_SERVICE_UNAVAILABLE, msg)
 
 
 def ativa() -> bool:
     return bool(settings().voyage_api_key)
+
+
+def indexados(db: Session, clinica_id: int) -> int | None:
+    """Quantos trechos do consultório estão na busca. None = tabela indisponível (banco sem pgvector).
+    Nunca quebra quem chamou: a tela de status precisa abrir mesmo com o banco sem a extensão."""
+    try:
+        with db.begin_nested():
+            return db.scalar(select(func.count()).select_from(TrechoVetor).where(TrechoVetor.clinica_id == clinica_id)) or 0
+    except Exception:  # noqa: BLE001 - sem a tabela trecho_vetor
+        return None
 
 
 def embeddings(textos: list[str], tipo: str) -> list[list[float]]:
@@ -95,7 +105,7 @@ def embeddings(textos: list[str], tipo: str) -> list[list[float]]:
         )
         r.raise_for_status()
     except httpx.HTTPError as e:
-        raise BuscaIndisponivel(f"O serviço de embeddings não respondeu ({type(e).__name__}).") from e
+        raise BuscaIndisponivel(f"A busca não conseguiu ler os prontuários agora ({type(e).__name__}). Tente de novo em instantes.") from e
     return [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
 
 
@@ -204,6 +214,14 @@ def _cosseno(a: list[float], b: list[float]) -> float:
 
 def buscar(db: Session, clinica_id: int, pergunta: str, k: int = 8) -> list[tuple[TrechoVetor, float]]:
     [q] = embeddings([pergunta], "query")
+    try:
+        with db.begin_nested():
+            return _buscar(db, clinica_id, q, k)
+    except Exception as e:  # noqa: BLE001 - tabela/extensão ausente: aviso amigável, nunca 500
+        raise BuscaIndisponivel("A busca entre pacientes não está pronta no banco de dados. Tente de novo mais tarde.") from e
+
+
+def _buscar(db: Session, clinica_id: int, q: list[float], k: int) -> list[tuple[TrechoVetor, float]]:
     base = select(TrechoVetor).join(Paciente, Paciente.id == TrechoVetor.paciente_id).where(
         TrechoVetor.clinica_id == clinica_id, Paciente.arquivado.is_(False)
     )

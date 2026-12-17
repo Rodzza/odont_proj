@@ -13,7 +13,7 @@ describe('AssistenteIA', () => {
   it('avisa quando a IA está desligada', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => resposta({ ativa: false }));
     render(<AssistenteIA pacienteId={1} />);
-    expect(await screen.findByText(/IA está desligada/)).toBeInTheDocument();
+    expect(await screen.findByText(/ainda não está ligada/)).toBeInTheDocument();
   });
 
   it('classifica a triagem e mostra a cor', async () => {

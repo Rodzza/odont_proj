@@ -42,7 +42,7 @@ def test_ia_desligada_responde_503(client, auth, monkeypatch):
     pid = paciente(client, auth)
     assert client.get("/ia/status", headers=auth).json()["ativa"] is False
     r = client.post(f"/ia/pacientes/{pid}/triagem", headers=auth, json={"queixa": "dor de dente"})
-    assert r.status_code == 503 and "ANTHROPIC_API_KEY" in r.json()["detail"]
+    assert r.status_code == 503 and "ainda não foi ligada" in r.json()["detail"]
 
 
 def test_triagem_usa_alertas_e_nao_envia_dados_pessoais(client, auth, ia):
@@ -162,3 +162,33 @@ def test_rota_secretaria(client, auth, ia, monkeypatch):
     monkeypatch.setattr(secretaria, "conversar", lambda db, u, hist, msg, req: ("Posso marcar às 10h?", []))
     r = client.post("/ia/secretaria", headers=auth, json={"mensagem": "Marca a Maria amanhã", "historico": []})
     assert r.status_code == 200 and r.json()["resposta"] == "Posso marcar às 10h?" and r.json()["propostas"] == []
+
+
+def test_status_mostra_indexados_e_nunca_quebra(client, auth, monkeypatch):
+    """A tela do Assistente depende do status: ele responde mesmo sem a tabela da busca."""
+    from app.ia import vetores
+
+    monkeypatch.setattr(settings(), "voyage_api_key", "chave-falsa")
+    s = client.get("/ia/status", headers=auth).json()
+    assert s["busca"] is True and s["indexados"] == 0
+
+    def sem_tabela(db, clinica_id):
+        return None
+
+    monkeypatch.setattr(vetores, "indexados", sem_tabela)
+    s = client.get("/ia/status", headers=auth).json()
+    assert s["busca"] is False and s["indexados"] is None
+
+
+def test_busca_com_banco_sem_tabela_responde_503_amigavel(client, auth, ia, monkeypatch):
+    from app.ia import vetores
+
+    monkeypatch.setattr(settings(), "voyage_api_key", "chave-falsa")
+    monkeypatch.setattr(vetores, "embeddings", lambda textos, tipo: [[0.1] * vetores.DIM for _ in textos])
+
+    def quebra(*a, **k):
+        raise RuntimeError("relation trecho_vetor does not exist")
+
+    monkeypatch.setattr(vetores, "_buscar", quebra)
+    r = client.post("/ia/busca", headers=auth, json={"pergunta": "quem tem alergia?"})
+    assert r.status_code == 503 and "não está pronta" in r.json()["detail"]

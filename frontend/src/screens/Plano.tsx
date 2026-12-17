@@ -40,7 +40,9 @@ export function Plano({ plano, aoMudar, retorno, secretaria = false }: { plano: 
   const [leu, setLeu] = useState(false);
   const [cancelando, setCancelando] = useState(false);
 
-  useEffect(() => setOk(retorno), [retorno]);
+  useEffect(() => {
+    setOk(retorno);
+  }, [retorno]);
 
   if (!plano) return <p className="muted">Carregando…</p>;
 

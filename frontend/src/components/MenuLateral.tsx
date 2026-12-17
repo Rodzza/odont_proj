@@ -67,7 +67,9 @@ export function MenuLateral<A extends string>({ itens, aba, aoEscolher, nome, cl
   const [aberto, setAberto] = useState(false); // menu inteiro por cima (tablet em pé e celular)
 
   // Ao mudar de largura (girar o tablet), o menu sobreposto fecha.
-  useEffect(() => setAberto(false), [modo]);
+  useEffect(() => {
+    setAberto(false);
+  }, [modo]);
   useEffect(() => {
     if (!aberto) return;
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && setAberto(false);

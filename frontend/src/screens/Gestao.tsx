@@ -375,7 +375,9 @@ export function Despesas({ mes, onMes, pode = true }: { mes: Date; onMes: (d: Da
       .catch((e: Error) => setErro(e.message));
   }, [chave]);
   useEffect(carregar, [carregar]);
-  useEffect(() => setForm(vazia(mes)), [mes]);
+  useEffect(() => {
+    setForm(vazia(mes));
+  }, [mes]);
 
   const salvar = async (e: FormEvent) => {
     e.preventDefault();

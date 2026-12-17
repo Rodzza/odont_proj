@@ -1,21 +1,43 @@
 import { useState, type FormEvent } from 'react';
-import { api, type BuscaIA } from '../lib/api';
+import { api, type BuscaIA, type StatusIA } from '../lib/api';
+import { IADesligada } from '../components/IADesligada';
 
-/** Busca por significado entre todos os pacientes (pgvector + Claude). */
-export function BuscaPacientes({ ativa }: { ativa: boolean }) {
+const SUGESTOES = [
+  'Quem tem alergia a algum medicamento?',
+  'Pacientes com tratamento de canal pendente',
+  'Quem é hipertenso ou diabético?',
+  'Quem teve reação à anestesia?',
+];
+
+const ORIGEM: Record<string, string> = { anamnese: 'Anamnese', evolucao: 'Evolução', anexo: 'Anexo' };
+const origem = (o: string) => ORIGEM[o.split(':')[0]] ?? o;
+
+interface Feita {
+  pergunta: string;
+  r: BuscaIA;
+}
+
+/** Busca por significado entre todos os pacientes (pgvector + Claude). Só o dentista vê. */
+export function BuscaPacientes({ status, aoReindexar, aoAbrirPaciente }: { status: StatusIA; aoReindexar?: () => void; aoAbrirPaciente?: (id: number) => void }) {
   const [pergunta, setPergunta] = useState('');
-  const [r, setR] = useState<BuscaIA | null>(null);
+  const [feitas, setFeitas] = useState<Feita[]>([]);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
+  const [indexando, setIndexando] = useState(false);
   const [verTrechos, setVerTrechos] = useState(false);
 
-  const buscar = async (e: FormEvent) => {
-    e.preventDefault();
+  const buscar = async (texto: string) => {
+    texto = texto.trim();
+    if (texto.length < 3 || carregando) return;
     setErro('');
+    setPergunta(texto);
     setCarregando(true);
     try {
-      setR(await api<BuscaIA>('/ia/busca', { method: 'POST', body: { pergunta } }));
+      const r = await api<BuscaIA>('/ia/busca', { method: 'POST', body: { pergunta: texto } });
+      // Resposta incompleta não pode quebrar a tela.
+      const seguro: BuscaIA = { resposta: r?.resposta ?? '', sem_informacao: !!r?.sem_informacao, pacientes: r?.pacientes ?? [], trechos: r?.trechos ?? [] };
+      setFeitas((f) => [{ pergunta: texto, r: seguro }, ...f.filter((x) => x.pergunta !== texto)].slice(0, 5));
       setVerTrechos(false);
     } catch (err) {
       setErro((err as Error).message);
@@ -25,67 +47,109 @@ export function BuscaPacientes({ ativa }: { ativa: boolean }) {
 
   const reindexar = async () => {
     setErro('');
-    setAviso('Reindexando…');
+    setAviso('');
+    setIndexando(true);
     try {
       const { indexados } = await api<{ indexados: number }>('/ia/reindexar', { method: 'POST' });
-      setAviso(`${indexados} registros indexados.`);
+      setAviso(indexados === 1 ? '1 registro colocado na busca.' : `${indexados} registros colocados na busca.`);
+      aoReindexar?.();
     } catch (err) {
-      setAviso('');
       setErro((err as Error).message);
     }
+    setIndexando(false);
   };
 
-  if (!ativa)
-    return (
-      <p className="aviso">
-        A busca entre pacientes está desligada. Coloque a <code>VOYAGE_API_KEY</code> no <code>.env</code> do servidor.
-      </p>
-    );
+  if (!status.ativa || !status.busca) return <IADesligada oque="A busca entre pacientes" />;
+
+  const atual = feitas[0];
+  const vazia = status.indexados === 0;
 
   return (
-    <div className="ia">
-      <form className="chat-envio" onSubmit={(e) => void buscar(e)}>
+    <div className="ia busca-ia">
+      <form
+        className="chat-envio"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          void buscar(pergunta);
+        }}
+      >
         <input
           className="busca"
           value={pergunta}
           minLength={3}
           maxLength={500}
           onChange={(e) => setPergunta(e.target.value)}
-          placeholder="Ex.: quem teve reação à articaína? pacientes com canal pendente no 36?"
+          placeholder="Ex.: quem teve reação à articaína?"
           aria-label="Pergunta sobre os pacientes"
         />
         <button type="submit" className="botao" disabled={carregando || pergunta.trim().length < 3}>
           {carregando ? 'Buscando…' : 'Buscar'}
         </button>
       </form>
+
+      {!atual && !carregando && (
+        <div className="chips" aria-label="Sugestões de pergunta">
+          {SUGESTOES.map((s) => (
+            <button key={s} type="button" className="chip chip--sugestao" onClick={() => void buscar(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {vazia && (
+        <div className="aviso" role="status">
+          <p>
+            <b>Ainda não há prontuários na busca.</b>
+          </p>
+          <p className="pequeno">
+            Anamneses, evoluções e leituras de anexo entram sozinhas quando são salvas. Para colocar o que já existia antes, use o botão abaixo (leva alguns segundos).
+          </p>
+          <button type="button" className="botao secundario" disabled={indexando} onClick={() => void reindexar()}>
+            {indexando ? 'Colocando na busca…' : 'Colocar os prontuários na busca'}
+          </button>
+        </div>
+      )}
+
       {erro && (
         <p className="erro" role="alert">
           {erro}
         </p>
       )}
-      {r && (
-        <section className="ia-cartao">
-          <p>{r.resposta}</p>
-          {r.pacientes.length > 0 && (
-            <ul className="ia-lista">
-              {r.pacientes.map((p) => (
+      {carregando && <p className="muted">Lendo os prontuários…</p>}
+
+      {atual && (
+        <section className="ia-cartao" aria-live="polite">
+          <p className="muted pequeno">“{atual.pergunta}”</p>
+          <p>{atual.r.resposta}</p>
+          {atual.r.pacientes.length > 0 && (
+            <ul className="busca-ia-pacientes">
+              {atual.r.pacientes.map((p) => (
                 <li key={p.paciente_id}>
-                  <b>{p.nome}</b> — {p.motivo}
+                  <div>
+                    <b>{p.nome}</b>
+                    <p className="pequeno">{p.motivo}</p>
+                  </div>
+                  {aoAbrirPaciente && (
+                    <button type="button" className="botao secundario" onClick={() => aoAbrirPaciente(p.paciente_id)}>
+                      Abrir ficha
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
           <p className="muted pequeno">A busca pode não achar todos os casos. Confira no prontuário de cada paciente.</p>
-          {r.trechos.length > 0 && (
+          {atual.r.trechos.length > 0 && (
             <button type="button" className="link" onClick={() => setVerTrechos(!verTrechos)}>
-              {verTrechos ? 'Esconder trechos encontrados' : `Ver os ${r.trechos.length} trechos encontrados`}
+              {verTrechos ? 'Esconder trechos encontrados' : `Ver os ${atual.r.trechos.length} trechos encontrados`}
             </button>
           )}
           {verTrechos &&
-            r.trechos.map((t) => (
+            atual.r.trechos.map((t) => (
               <p key={t.id} className="obs pequeno">
                 <b>
-                  {t.paciente_nome} · {t.origem} · {Math.round(t.similaridade * 100)}%
+                  {t.paciente_nome} · {origem(t.origem)} · {Math.round((t.similaridade ?? 0) * 100)}% parecido
                 </b>
                 {'\n'}
                 {t.texto}
@@ -93,13 +157,39 @@ export function BuscaPacientes({ ativa }: { ativa: boolean }) {
             ))}
         </section>
       )}
-      <p className="muted pequeno">
-        Anamneses, evoluções e leituras de anexo entram na busca quando são salvas.{' '}
-        <button type="button" className="link" onClick={() => void reindexar()}>
-          Reindexar tudo
-        </button>{' '}
-        {aviso}
-      </p>
+
+      {feitas.length > 1 && (
+        <div className="busca-ia-anteriores">
+          <span className="muted pequeno">Buscas anteriores:</span>
+          <div className="chips">
+            {feitas.slice(1).map((f) => (
+              <button
+                key={f.pergunta}
+                type="button"
+                className="chip chip--sugestao"
+                onClick={() => {
+                  setFeitas((l) => [f, ...l.filter((x) => x !== f)]);
+                  setPergunta(f.pergunta);
+                  setVerTrechos(false);
+                }}
+              >
+                {f.pergunta}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!vazia && (
+        <p className="muted pequeno">
+          {status.indexados != null && `${status.indexados} registros na busca. `}Anamneses, evoluções e leituras de anexo entram quando são salvas.{' '}
+          <button type="button" className="link" disabled={indexando} onClick={() => void reindexar()}>
+            {indexando ? 'Atualizando…' : 'Atualizar a busca'}
+          </button>{' '}
+          {aviso}
+        </p>
+      )}
+      {vazia && aviso && <p className="muted pequeno">{aviso}</p>}
     </div>
   );
 }
