@@ -208,6 +208,10 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
     setFichaAberta(null);
     setAba(a);
   };
+  // Saiu de Pacientes por qualquer caminho (menu, Início, convite de plano): a próxima visita abre a lista.
+  useEffect(() => {
+    if (aba !== 'pacientes') setFichaAberta(null);
+  }, [aba]);
   const upgrade = mostraUpgrade(plano);
   const [dicasFechadas, setDicasFechadas] = useState<Recurso[]>([]);
   const dica = DICA[aba];

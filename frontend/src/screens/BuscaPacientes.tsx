@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { api, type BuscaIA, type StatusIA } from '../lib/api';
 import { IADesligada } from '../components/IADesligada';
 
@@ -26,10 +26,12 @@ export function BuscaPacientes({ status, aoReindexar, aoAbrirPaciente }: { statu
   const [aviso, setAviso] = useState('');
   const [indexando, setIndexando] = useState(false);
   const [verTrechos, setVerTrechos] = useState(false);
+  const emCurso = useRef(false); // trava contra clique duplo: cada busca custa uma chamada de IA
 
   const buscar = async (texto: string) => {
     texto = texto.trim();
-    if (texto.length < 3 || carregando) return;
+    if (texto.length < 3 || emCurso.current) return;
+    emCurso.current = true;
     setErro('');
     setPergunta(texto);
     setCarregando(true);
@@ -42,6 +44,7 @@ export function BuscaPacientes({ status, aoReindexar, aoAbrirPaciente }: { statu
     } catch (err) {
       setErro((err as Error).message);
     }
+    emCurso.current = false;
     setCarregando(false);
   };
 
@@ -51,8 +54,12 @@ export function BuscaPacientes({ status, aoReindexar, aoAbrirPaciente }: { statu
     setIndexando(true);
     try {
       const { indexados } = await api<{ indexados: number }>('/ia/reindexar', { method: 'POST' });
-      setAviso(indexados === 1 ? '1 registro colocado na busca.' : `${indexados} registros colocados na busca.`);
-      aoReindexar?.();
+      if (indexados > 0) {
+        setAviso(indexados === 1 ? '1 registro colocado na busca.' : `${indexados} registros colocados na busca.`);
+        aoReindexar?.();
+      } else {
+        setErro('Nada foi colocado na busca agora. Se já há anamneses ou evoluções salvas, tente de novo em alguns minutos.');
+      }
     } catch (err) {
       setErro((err as Error).message);
     }
@@ -90,7 +97,7 @@ export function BuscaPacientes({ status, aoReindexar, aoAbrirPaciente }: { statu
       {!atual && !carregando && (
         <div className="chips" aria-label="Sugestões de pergunta">
           {SUGESTOES.map((s) => (
-            <button key={s} type="button" className="chip chip--sugestao" onClick={() => void buscar(s)}>
+            <button key={s} type="button" className="chip chip--sugestao" disabled={carregando} onClick={() => void buscar(s)}>
               {s}
             </button>
           ))}

@@ -172,12 +172,24 @@ def test_status_mostra_indexados_e_nunca_quebra(client, auth, monkeypatch):
     s = client.get("/ia/status", headers=auth).json()
     assert s["busca"] is True and s["indexados"] == 0
 
-    def sem_tabela(db, clinica_id):
-        return None
-
-    monkeypatch.setattr(vetores, "indexados", sem_tabela)
+    monkeypatch.setattr(vetores, "indexados", lambda db, clinica_id: (False, None))
     s = client.get("/ia/status", headers=auth).json()
     assert s["busca"] is False and s["indexados"] is None
+    # banco lento (outro erro): a busca continua ligada na tela, só sem contagem
+    monkeypatch.setattr(vetores, "indexados", lambda db, clinica_id: (True, None))
+    s = client.get("/ia/status", headers=auth).json()
+    assert s["busca"] is True and s["indexados"] is None
+
+
+def test_tabela_ausente_so_reconhece_tabela_ou_extensao():
+    from sqlalchemy.exc import OperationalError, ProgrammingError
+
+    from app.ia import vetores
+
+    assert vetores.tabela_ausente(ProgrammingError("x", {}, Exception('relation "trecho_vetor" does not exist')))
+    assert vetores.tabela_ausente(OperationalError("x", {}, Exception("no such table: trecho_vetor")))
+    assert not vetores.tabela_ausente(OperationalError("x", {}, Exception("canceling statement due to statement timeout")))
+    assert not vetores.tabela_ausente(AttributeError("trecho_vetor does not exist"))
 
 
 def test_busca_com_banco_sem_tabela_responde_503_amigavel(client, auth, ia, monkeypatch):
@@ -186,8 +198,10 @@ def test_busca_com_banco_sem_tabela_responde_503_amigavel(client, auth, ia, monk
     monkeypatch.setattr(settings(), "voyage_api_key", "chave-falsa")
     monkeypatch.setattr(vetores, "embeddings", lambda textos, tipo: [[0.1] * vetores.DIM for _ in textos])
 
+    from sqlalchemy.exc import ProgrammingError
+
     def quebra(*a, **k):
-        raise RuntimeError("relation trecho_vetor does not exist")
+        raise ProgrammingError("SELECT", {}, Exception('relation "trecho_vetor" does not exist'))
 
     monkeypatch.setattr(vetores, "_buscar", quebra)
     r = client.post("/ia/busca", headers=auth, json={"pergunta": "quem tem alergia?"})

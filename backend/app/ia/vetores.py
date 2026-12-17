@@ -15,18 +15,22 @@ Sem VOYAGE_API_KEY, nada é indexado e a busca responde 503; o resto do sistema 
 No SQLite (desenvolvimento) o vetor é guardado como JSON e a distância é calculada em Python.
 """
 import json
+import logging
 import math
 from datetime import datetime
 
 import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import DateTime, ForeignKey, Index, String, Text, delete, func, select
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.types import TypeDecorator
 
 from ..config import settings
 from ..db import Base
 from ..models import AnaliseIA, Anamnese, Anexo, Evolucao, Paciente, agora
+
+log = logging.getLogger(__name__)
 
 DIM = 1024  # voyage-3.5 / voyage-3.5-lite
 
@@ -80,14 +84,26 @@ def ativa() -> bool:
     return bool(settings().voyage_api_key)
 
 
-def indexados(db: Session, clinica_id: int) -> int | None:
-    """Quantos trechos do consultório estão na busca. None = tabela indisponível (banco sem pgvector).
-    Nunca quebra quem chamou: a tela de status precisa abrir mesmo com o banco sem a extensão."""
+def tabela_ausente(e: Exception) -> bool:
+    """O erro é de banco sem a tabela da busca ou sem a extensão pgvector (e não outro problema)?"""
+    if not isinstance(e, (ProgrammingError, OperationalError)):
+        return False
+    msg = str(getattr(e, "orig", e)).lower()
+    return ("trecho_vetor" in msg and ("does not exist" in msg or "no such table" in msg)) or 'type "vector" does not exist' in msg
+
+
+def indexados(db: Session, clinica_id: int) -> tuple[bool, int | None]:
+    """(tabela existe?, quantos trechos do consultório estão na busca).
+    Nunca quebra quem chamou: a tela de status precisa abrir mesmo com o banco sem a extensão.
+    Outro erro (banco lento, conexão caída) não desliga a busca na tela: só fica sem a contagem."""
     try:
         with db.begin_nested():
-            return db.scalar(select(func.count()).select_from(TrechoVetor).where(TrechoVetor.clinica_id == clinica_id)) or 0
-    except Exception:  # noqa: BLE001 - sem a tabela trecho_vetor
-        return None
+            return True, db.scalar(select(func.count()).select_from(TrechoVetor).where(TrechoVetor.clinica_id == clinica_id)) or 0
+    except Exception as e:  # noqa: BLE001
+        if tabela_ausente(e):
+            return False, None
+        log.warning("Contagem da busca falhou (%s)", type(e).__name__)
+        return True, None
 
 
 def embeddings(textos: list[str], tipo: str) -> list[list[float]]:
@@ -217,7 +233,10 @@ def buscar(db: Session, clinica_id: int, pergunta: str, k: int = 8) -> list[tupl
     try:
         with db.begin_nested():
             return _buscar(db, clinica_id, q, k)
-    except Exception as e:  # noqa: BLE001 - tabela/extensão ausente: aviso amigável, nunca 500
+    except (ProgrammingError, OperationalError) as e:
+        if not tabela_ausente(e):
+            raise  # outro erro: 500 genérico com requestId e registro no log (erros.py)
+        log.warning("Busca entre pacientes: tabela trecho_vetor/pgvector ausente no banco")
         raise BuscaIndisponivel("A busca entre pacientes não está pronta no banco de dados. Tente de novo mais tarde.") from e
 
 

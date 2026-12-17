@@ -108,4 +108,34 @@ describe('Assistente (secretária)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Colocar os prontuários na busca' }));
     expect(await screen.findByText('4 registros colocados na busca.')).toBeInTheDocument();
   });
+
+  it('clique duplo numa sugestão manda uma mensagem só', async () => {
+    let chamadas = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      const u = String(url);
+      if (u.endsWith('/ia/status')) return resposta({ ativa: true, busca: true, indexados: 1 });
+      if (u.endsWith('/ia/secretaria')) {
+        chamadas++;
+        return resposta({ resposta: 'Ok.', propostas: [] });
+      }
+      return resposta({});
+    });
+    render(<Assistente />);
+    await userEvent.dblClick(await screen.findByRole('button', { name: 'Quais horários livres tem amanhã?' }));
+    expect(await screen.findByText('Ok.')).toBeInTheDocument();
+    expect(chamadas).toBe(1);
+  });
+
+  it('reindexar sem nada colocado avisa como erro, não como sucesso', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      const u = String(url);
+      if (u.endsWith('/ia/status')) return resposta({ ativa: true, busca: true, indexados: 0 });
+      if (u.endsWith('/ia/reindexar')) return resposta({ indexados: 0 });
+      return resposta({});
+    });
+    render(<Assistente />);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Busca entre pacientes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Colocar os prontuários na busca' }));
+    expect(await screen.findByText(/Nada foi colocado na busca agora/)).toBeInTheDocument();
+  });
 });

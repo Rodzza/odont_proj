@@ -16,7 +16,8 @@ export function Assistente({ secretaria = false, aoAbrirPaciente }: { secretaria
   const carregarStatus = () => {
     api<StatusIA>('/ia/status')
       .then((s) => setStatus({ ...SEM_STATUS, ...s }))
-      .catch(() => setStatus(SEM_STATUS));
+      // Falha ao ATUALIZAR mantém o que já estava na tela (não desliga tudo por um tropeço de rede).
+      .catch(() => setStatus((s) => s ?? SEM_STATUS));
   };
   useEffect(carregarStatus, []);
 
@@ -79,6 +80,7 @@ function Secretaria({ ativa }: { ativa: boolean }) {
   const [propostas, setPropostas] = useState<PropostaConsulta[]>([]);
   const [salvando, setSalvando] = useState(false);
   const fimRef = useRef<HTMLDivElement>(null);
+  const emCurso = useRef(false); // trava contra clique duplo (o estado só muda no próximo desenho)
 
   // Chaves: o efeito não pode devolver nada além de uma função. No Chrome novo, scrollIntoView
   // devolve uma Promise; devolvida aqui, o React quebrava a tela inteira ao trocar de aba.
@@ -104,7 +106,8 @@ function Secretaria({ ativa }: { ativa: boolean }) {
 
   const mandar = async (mensagem: string) => {
     mensagem = mensagem.trim();
-    if (!mensagem || carregando) return;
+    if (!mensagem || emCurso.current) return;
+    emCurso.current = true;
     setErro('');
     setCarregando(true);
     const historico = historicoParaIA(msgs);
@@ -117,6 +120,7 @@ function Secretaria({ ativa }: { ativa: boolean }) {
     } catch (err) {
       setErro((err as Error).message);
     }
+    emCurso.current = false;
     setCarregando(false);
   };
   const enviar = (e: FormEvent) => {
@@ -135,7 +139,7 @@ function Secretaria({ ativa }: { ativa: boolean }) {
             <p className="muted">Escreva como falaria com a sua secretária. Exemplos:</p>
             <div className="chips">
               {SUGESTOES_SECRETARIA.map((s) => (
-                <button key={s} type="button" className="chip chip--sugestao" onClick={() => void mandar(s)}>
+                <button key={s} type="button" className="chip chip--sugestao" disabled={carregando} onClick={() => void mandar(s)}>
                   {s}
                 </button>
               ))}
