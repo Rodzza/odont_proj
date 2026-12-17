@@ -32,6 +32,16 @@ class Usuario(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
 
+class VersaoSessao(Base):
+    """Permite invalidar sessões no servidor sem guardar cada token. O JWT carrega a versão (`sv`)
+    de quando foi emitido; ao sair ou trocar a senha, a versão do usuário sobe e todo token com
+    versão anterior deixa de valer. Tabela nova (criada pelo create_all); não mexe nas existentes."""
+    __tablename__ = "versao_sessao"
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    versao: Mapped[int] = mapped_column(Integer, default=0)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
 class Paciente(Base):
     __tablename__ = "paciente"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -153,6 +163,23 @@ class Anexo(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, index=True)
 
 
+class Periodontograma(Base):
+    """Exame periodontal datado: 6 sítios por dente (PS, margem, sangramento, supuração, placa), mobilidade e furca.
+    Vários por paciente, para comparar a evolução entre exames."""
+
+    __tablename__ = "periodontograma"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clinica_id: Mapped[int] = mapped_column(ForeignKey("clinica.id"), index=True)
+    paciente_id: Mapped[int] = mapped_column(ForeignKey("paciente.id"), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
+    data: Mapped[date] = mapped_column(Date)
+    dentes: Mapped[str] = mapped_column(Text, default="{}")  # JSON validado em schemas.PeriodontogramaIn
+    observacao: Mapped[str | None] = mapped_column(Text)
+    arquivado: Mapped[bool] = mapped_column(Boolean, default=False)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
 # ---------- Fase 3: financeiro ----------
 # Valores sempre em centavos (inteiros): nada de float com dinheiro.
 
@@ -222,6 +249,98 @@ class Parcela(Base):
     pago_em: Mapped[date | None] = mapped_column(Date, index=True)
     forma: Mapped[str | None] = mapped_column(String(20))
     cancelada: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class TourVisto(Base):
+    """Usuário que já viu (ou pulou) o tour de boas-vindas. Sem linha = mostra o tour no próximo acesso."""
+
+    __tablename__ = "tour_visto"
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    visto_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+class PerfilClinica(Base):
+    """Respostas do onboarding guiado, uma linha por consultório. Personalizam a tela Início e
+    medem o funil (conclusão, início do teste, conversão para pago) por objetivo escolhido.
+    Sem linha = consultório ainda não passou pelo onboarding."""
+
+    __tablename__ = "perfil_clinica"
+    clinica_id: Mapped[int] = mapped_column(ForeignKey("clinica.id"), primary_key=True)
+    respostas: Mapped[str] = mapped_column(Text, default="{}")  # JSON validado em routers/onboarding.Respostas
+    objetivo: Mapped[str | None] = mapped_column(String(20), index=True)  # cópia de respostas.objetivo, para medir
+    etapa: Mapped[str] = mapped_column(String(20), default="acolhimento")  # tela onde parou; "fim" = saiu do fluxo
+    equipe: Mapped[str] = mapped_column(Text, default="[]")  # quem a clínica quer convidar (JSON)
+    config_feita: Mapped[str] = mapped_column(String(80), default="")  # "agenda,equipe,lembretes"
+    iniciado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    plano_visto_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # respondeu tudo e viu o plano
+    teste_iniciado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    teste_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    config_concluida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    primeira_vitoria_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    atualizado_por: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
+# ---------- Assinatura do paciente e TCLE ----------
+# Tabelas novas (criadas pelo create_all); não mexem nas existentes.
+
+
+class AssinaturaPaciente(Base):
+    """Assinatura desenhada na tela pelo paciente (ou responsável) num documento do prontuário.
+
+    É um REGISTRO DE APOIO, não assinatura digital qualificada (ICP-Brasil): guarda as evidências
+    (imagem, data/hora, IP, aparelho, quem colheu e o hash do conteúdo assinado) para o modelo
+    híbrido — o documento é impresso e arquivado. Imutável: não se edita nem se apaga. Um documento
+    tem no máximo uma assinatura; para mudar o conteúdo, cria-se uma nova versão do documento.
+    """
+
+    __tablename__ = "assinatura_paciente"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clinica_id: Mapped[int] = mapped_column(ForeignKey("clinica.id"), index=True)
+    paciente_id: Mapped[int] = mapped_column(ForeignKey("paciente.id"), index=True)
+    documento: Mapped[str] = mapped_column(String(12))  # "evolucao" | "termo"
+    documento_id: Mapped[int] = mapped_column(Integer)
+    assinante: Mapped[str] = mapped_column(String(12))  # "paciente" | "responsavel"
+    nome_assinante: Mapped[str] = mapped_column(String(160))
+    declaracao: Mapped[str] = mapped_column(String(500))  # texto que o assinante confirmou
+    chave_imagem: Mapped[str] = mapped_column(String(120), unique=True)  # PNG no armazenamento privado
+    hash_conteudo: Mapped[str] = mapped_column(String(64))  # SHA-256 do documento no momento da assinatura
+    hash_imagem: Mapped[str] = mapped_column(String(64))
+    ip: Mapped[str | None] = mapped_column(String(45))
+    aparelho: Mapped[str | None] = mapped_column(String(300))  # User-Agent
+    registrado_por: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+    __table_args__ = (Index("ix_assinatura_documento", "documento", "documento_id", unique=True),)
+
+
+class ModeloTermo(Base):
+    """Texto do TCLE do consultório, com campos {{...}} preenchidos com os dados do paciente.
+    Sem linha = usa o modelo padrão do sistema. Mudar o modelo não altera termos já gerados."""
+
+    __tablename__ = "modelo_termo"
+    clinica_id: Mapped[int] = mapped_column(ForeignKey("clinica.id"), primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(160))
+    texto: Mapped[str] = mapped_column(Text)
+    atualizado_por: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
+class TermoConsentimento(Base):
+    """TCLE gerado para um paciente. Imutável depois de criado: para mudar, gera-se uma nova versão
+    (substitui_id aponta para a anterior, que continua no prontuário marcada como substituída)."""
+
+    __tablename__ = "termo_consentimento"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clinica_id: Mapped[int] = mapped_column(ForeignKey("clinica.id"), index=True)
+    paciente_id: Mapped[int] = mapped_column(ForeignKey("paciente.id"), index=True)
+    orcamento_id: Mapped[int | None] = mapped_column(ForeignKey("orcamento.id"))
+    substitui_id: Mapped[int | None] = mapped_column(ForeignKey("termo_consentimento.id"))
+    versao: Mapped[int] = mapped_column(Integer, default=1)
+    titulo: Mapped[str] = mapped_column(String(160))
+    texto: Mapped[str] = mapped_column(Text)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, index=True)
 
 
 # ---------- Fase 4: IA ----------

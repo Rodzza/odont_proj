@@ -130,14 +130,15 @@ def test_secretaria_ferramentas_respeitam_a_agenda(client, auth):
         assert f"id={pid} | Maria da Silva" in f.buscar_paciente("maria")
         livres = f.horarios_livres(d.isoformat(), 30)
         assert "08:30" in livres and "09:00" not in livres and "09:30" not in livres and "10:00" in livres
-        assert "NÃO marcada" in f.marcar_consulta(pid, f"{d}T09:30", 30, "Limpeza")
-        ok = f.marcar_consulta(pid, f"{d}T10:00", 30, "Limpeza")
-        assert ok.startswith("Marcada") and len(f.marcadas) == 1
-        assert "Limpeza" in f.consultas_do_dia(d.isoformat())
+        assert "NÃO foi possível" in f.propor_consulta(pid, f"{d}T09:30", 30, "Limpeza")
+        ok = f.propor_consulta(pid, f"{d}T10:00", 30, "Limpeza")
+        assert ok.startswith("Proposta pronta") and len(f.propostas) == 1
+        assert f.propostas[0] == {"paciente_id": pid, "paciente_nome": "Maria da Silva", "inicio": f"{d}T10:00", "duracao_min": 30, "procedimento": "Limpeza"}
     finally:
         db.close()
+    # A IA só PROPÕE: nada foi gravado na agenda até o dentista confirmar (POST /consultas).
     consultas = client.get(f"/consultas?de={d}", headers=auth).json()
-    assert [c["inicio"][11:16] for c in consultas] == ["09:00", "10:00"]
+    assert [c["inicio"][11:16] for c in consultas] == ["09:00"]
 
 
 def test_secretaria_nao_ve_outro_consultorio(client, auth):
@@ -160,4 +161,4 @@ def test_rota_secretaria(client, auth, ia, monkeypatch):
 
     monkeypatch.setattr(secretaria, "conversar", lambda db, u, hist, msg, req: ("Posso marcar às 10h?", []))
     r = client.post("/ia/secretaria", headers=auth, json={"mensagem": "Marca a Maria amanhã", "historico": []})
-    assert r.status_code == 200 and r.json()["resposta"] == "Posso marcar às 10h?"
+    assert r.status_code == 200 and r.json()["resposta"] == "Posso marcar às 10h?" and r.json()["propostas"] == []

@@ -25,7 +25,11 @@ SENHA = "SenhaForte123"
 def banco_limpo():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    limite_login._falhas.clear()
+    limite_login.reset()
+    from app.routers.cadastro import limite_cadastro, limite_consulta
+
+    limite_cadastro.zera_tudo()
+    limite_consulta.zera_tudo()
     yield
 
 

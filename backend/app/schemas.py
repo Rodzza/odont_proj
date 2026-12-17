@@ -1,8 +1,8 @@
 import re
 from datetime import date, datetime, timezone
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from .models import StatusConsulta
 
@@ -42,6 +42,7 @@ class TokenOut(BaseModel):
     token: str
     nome: str
     clinica: str
+    papel: str = "dentista"  # dentista | secretaria (lgpd.py): a tela esconde o que o servidor já bloqueia
 
 
 class UsuarioOut(BaseModel):
@@ -50,6 +51,7 @@ class UsuarioOut(BaseModel):
     nome: str
     email: str
     cro: str | None
+    papel: str = "dentista"
 
 
 class PacienteIn(BaseModel):
@@ -144,24 +146,143 @@ class ConsultaOut(BaseModel):
 
 # ---------- Fase 2: prontuário ----------
 
+# Anamnese no formato do prontuário odontológico padrão (ficha em papel usada pelas dentistas):
+# identificação complementar, anamnese médica, problemas de saúde, odontológica, oclusão,
+# atividade física, declaração do paciente e exame físico / condições dentárias.
+# Fica tudo no JSON de Anamnese.respostas: campo novo não precisa de migração.
+
+Resposta = Literal["sim", "nao", "nao_sei"]
+
+# Problemas de saúde que já teve (cada um: sim / não / não sei)
+SAUDE = (
+    "hepatite", "tuberculose", "artrite", "asma", "reumatismo", "febre_reumatica", "disturbio_pressao",
+    "marcapasso", "protese_cardiaca", "doenca_dermatologica", "sinusite", "anemia", "epilepsia",
+    "ulcera_estomacal", "neoplasias", "problemas_renais",
+)
+# Oclusão (cada um: sim / não / não sei)
+OCLUSAO = (
+    "dentes_abalados", "dente_mudou_lugar", "espacos_novos", "dor_rosto_manha", "dor_cabeca",
+    "morde_objetos", "ruido_abrir_mastigar", "dificuldade_abrir_boca", "toque_prematuro",
+)
+# Condições fora da ficha padrão que o app já marcava antes (continuam aceitas)
 DOENCAS = (
     "diabetes", "hipertensao", "cardiopatia", "asma", "epilepsia", "hepatite", "problemas_renais",
     "disturbio_coagulacao", "osteoporose", "ansiedade",
 )
+_DOENCAS_QUE_VIRARAM_PERGUNTA = {"asma", "epilepsia", "hepatite", "problemas_renais"}
+
+_TRI_STATE = (
+    "toma_medicamento", "tem_alergia", "falta_de_ar", "diabetes", "cicatrizacao_complicada", "fez_cirurgia",
+    "gestante", "reacao_anestesia", "dor_dentes_gengiva", "gosto_ruim_boca_seca", "dor_estalo_maxilar",
+    "range_dentes", "ferida_face_labios", "fumante", "atividade_fisica",
+)
+
+
+def _texto(n: int):
+    return Field(default=None, max_length=n)
 
 
 class AnamneseIn(BaseModel):
-    queixa_principal: str | None = Field(default=None, max_length=1000)
-    alergias: str | None = Field(default=None, max_length=1000)
-    medicamentos: str | None = Field(default=None, max_length=1000)
+    # Identificação complementar (o que o cadastro do paciente ainda não tem)
+    numero_prontuario: str | None = _texto(30)
+    rg: str | None = _texto(30)
+    rg_orgao: str | None = _texto(30)
+    sexo: Literal["M", "F"] | None = None
+    naturalidade: str | None = _texto(80)
+    nacionalidade: str | None = _texto(80)
+    estado_civil: str | None = _texto(40)
+    profissao: str | None = _texto(80)
+    celular: str | None = _texto(30)
+    endereco_profissional: str | None = _texto(255)
+    indicado_por: str | None = _texto(160)
+    convenio: str | None = _texto(80)
+    convenio_inscricao: str | None = _texto(40)
+
+    # Anamnese médica
+    toma_medicamento: Resposta | None = None
+    medicamentos: str | None = _texto(1000)
+    tem_alergia: Resposta | None = None
+    alergias: str | None = _texto(1000)
+    pressao: Literal["normal", "alta", "baixa", "controlada"] | None = None
+    problema_coracao: str | None = _texto(500)
+    falta_de_ar: Resposta | None = None
+    diabetes: Resposta | None = None
+    sangramento_excessivo: bool | None = None  # quando se corta: normal (False) / excessivo (True)
+    cicatrizacao_complicada: Resposta | None = None
+    fez_cirurgia: Resposta | None = None
+    cirurgias: str | None = _texto(500)
+    gestante: Resposta | None = None
+    gestante_semanas: int | None = Field(default=None, ge=0, le=45)
+    saude: dict[str, Resposta] = Field(default_factory=dict)
+    disturbio_pressao_qual: str | None = _texto(300)
+    doenca_dermatologica_qual: str | None = _texto(300)
     doencas: list[str] = Field(default_factory=list)
-    outras_doencas: str | None = Field(default=None, max_length=1000)
-    gestante: bool | None = None
-    fumante: bool | None = None
-    reacao_anestesia: bool | None = None
-    sangramento_excessivo: bool | None = None
-    pressao_arterial: str | None = Field(default=None, max_length=20)
-    observacoes: str | None = Field(default=None, max_length=3000)
+    outras_doencas: str | None = _texto(1000)
+
+    # Anamnese odontológica
+    queixa_principal: str | None = _texto(1000)
+    reacao_anestesia: Resposta | None = None
+    reacao_anestesia_qual: str | None = _texto(300)
+    ultimo_tratamento: str | None = _texto(200)
+    dor_dentes_gengiva: Resposta | None = None
+    gengiva_sangra: Literal["sim", "nao", "durante_higiene", "as_vezes"] | None = None
+    gosto_ruim_boca_seca: Resposta | None = None
+    escovacoes_dia: int | None = Field(default=None, ge=0, le=20)
+    fio_dental: Literal["diariamente", "as_vezes", "nao_usa"] | None = None
+    dor_estalo_maxilar: Resposta | None = None
+    range_dentes: Resposta | None = None
+    ferida_face_labios: Resposta | None = None
+    fumante: Resposta | None = None
+    fumo_quantidade: str | None = _texto(80)
+    oclusao: dict[str, Resposta] = Field(default_factory=dict)
+
+    # Atividade física
+    atividade_fisica: Resposta | None = None
+    atividade_qual: str | None = _texto(120)
+    atividade_frequencia: Literal["1x", "2x", "3x", "4x", "5x"] | None = None
+    atividade_duracao: Literal["30min_1h", "1h_2h", "mais_2h"] | None = None
+    altura_cm: int | None = Field(default=None, ge=30, le=250)
+    peso_kg: float | None = Field(default=None, ge=1, le=400)
+
+    # Declaração do paciente (a assinatura continua no papel, se a dentista quiser imprimir)
+    declaracao_confirmada: bool | None = None
+
+    # Exame físico e condições dentárias
+    estado_geral: str | None = _texto(200)
+    frequencia_cardiaca: int | None = Field(default=None, ge=20, le=250)
+    pressao_arterial: str | None = _texto(20)  # PA em repouso, ex.: 12/8
+    condicoes_pre_data: date | None = None
+    condicoes_pre: str | None = _texto(5000)
+    condicoes_pos_data: date | None = None
+    condicoes_pos: str | None = _texto(5000)
+    observacoes: str | None = _texto(3000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _versao_anterior(cls, v: Any) -> Any:
+        """Anamneses salvas antes deste formato: sim/não virava True/False e algumas doenças eram lista."""
+        if not isinstance(v, dict):
+            return v
+        v = dict(v)
+        for k in _TRI_STATE:
+            if v.get(k) is True:
+                v[k] = "sim"
+            elif v.get(k) is False:
+                v[k] = "nao"
+        doencas = v.get("doencas")
+        if isinstance(doencas, list):
+            saude = dict(v.get("saude") or {})
+            resto = []
+            for d in doencas:
+                if d == "diabetes":
+                    if v.get("diabetes") is None:
+                        v["diabetes"] = "sim"
+                elif d in _DOENCAS_QUE_VIRARAM_PERGUNTA:
+                    saude.setdefault(d, "sim")
+                else:
+                    resto.append(d)
+            v["doencas"], v["saude"] = resto, saude
+        return v
 
     @field_validator("doencas")
     @classmethod
@@ -170,6 +291,22 @@ class AnamneseIn(BaseModel):
         if desconhecidas:
             raise ValueError(f"Condição desconhecida: {desconhecidas[0]}")
         return sorted(set(v))
+
+    @field_validator("saude")
+    @classmethod
+    def _saude(cls, v: dict[str, str]) -> dict[str, str]:
+        desconhecidas = [k for k in v if k not in SAUDE]
+        if desconhecidas:
+            raise ValueError(f"Problema de saúde desconhecido: {desconhecidas[0]}")
+        return v
+
+    @field_validator("oclusao")
+    @classmethod
+    def _oclusao(cls, v: dict[str, str]) -> dict[str, str]:
+        desconhecidas = [k for k in v if k not in OCLUSAO]
+        if desconhecidas:
+            raise ValueError(f"Pergunta de oclusão desconhecida: {desconhecidas[0]}")
+        return v
 
 
 class AnamneseOut(AnamneseIn):
@@ -191,6 +328,44 @@ class EvolucaoIn(BaseModel):
         return sorted(set(v))
 
 
+class AssinaturaIn(BaseModel):
+    """Assinatura desenhada na tela. `imagem` é um PNG em data URL (data:image/png;base64,...)."""
+
+    imagem: str = Field(min_length=30, max_length=400_000)
+    assinante: Literal["paciente", "responsavel"] = "paciente"
+    nome_assinante: str = Field(min_length=2, max_length=160)
+    confirmo: bool  # marcou "li e concordo" / "confirmo que o procedimento foi realizado"
+
+    @field_validator("nome_assinante")
+    @classmethod
+    def _nome(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Informe o nome de quem assina.")
+        return v
+
+    @field_validator("confirmo")
+    @classmethod
+    def _confirmo(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("A pessoa precisa confirmar a declaração antes de assinar.")
+        return v
+
+
+class AssinaturaOut(BaseModel):
+    id: int
+    assinante: str
+    nome_assinante: str
+    declaracao: str
+    assinado_em: Momento
+    registrado_por: str
+    ip: str | None
+    aparelho: str | None
+    hash_conteudo: str
+    hash_imagem: str
+    integro: bool  # o conteúdo atual ainda bate com o hash gravado na assinatura
+
+
 class EvolucaoOut(BaseModel):
     id: int
     texto: str
@@ -199,6 +374,48 @@ class EvolucaoOut(BaseModel):
     retificada_por: int | None = None
     autor: str
     criado_em: Momento
+    assinatura: AssinaturaOut | None = None
+
+
+class ModeloTermoIn(BaseModel):
+    titulo: str = Field(min_length=3, max_length=160)
+    texto: str = Field(min_length=20, max_length=30000)
+
+
+class ModeloTermoOut(ModeloTermoIn):
+    padrao: bool  # ainda é o texto padrão do sistema (o consultório não personalizou)
+    titulo_padrao: str
+    texto_padrao: str
+    campos: dict[str, str]  # {{campo}} disponíveis -> o que entra no lugar
+    atualizado_em: Momento | None = None
+
+
+class TermoPrevia(BaseModel):
+    titulo: str
+    texto: str
+    orcamento_id: int | None
+
+
+class TermoIn(BaseModel):
+    titulo: str = Field(min_length=3, max_length=160)
+    texto: str = Field(min_length=20, max_length=30000)
+    orcamento_id: int | None = None
+    substitui_id: int | None = None
+
+
+class TermoOut(BaseModel):
+    id: int
+    paciente_id: int
+    orcamento_id: int | None
+    versao: int
+    substitui_id: int | None
+    substituido_por: int | None = None
+    titulo: str
+    texto: str
+    autor: str
+    autor_cro: str | None = None
+    criado_em: Momento
+    assinatura: AssinaturaOut | None = None
 
 
 PERMANENTES = [q * 10 + n for q in (1, 2, 3, 4) for n in range(1, 9)]
@@ -232,6 +449,84 @@ class DenteIn(BaseModel):
 
 class DenteOut(DenteIn):
     numero: int
+
+
+# ---------- Periodontograma ----------
+# Margem gengival (MG) medida da junção cemento-esmalte (JCE) até a margem: positiva = recessão (margem
+# abaixo da JCE), negativa = margem acima da JCE (aumento gengival). Nível de inserção clínica (NIC) = PS + MG.
+
+SITIOS = ("DV", "V", "MV", "DL", "L", "ML")
+FACES_FURCA = ("V", "L", "M", "D")
+
+
+class SitioPerio(BaseModel):
+    ps: int | None = Field(default=None, ge=0, le=20)
+    mg: int | None = Field(default=None, ge=-15, le=20)
+    sangramento: bool = False
+    supuracao: bool = False
+    placa: bool = False
+
+
+class DentePerio(BaseModel):
+    ausente: bool = False
+    implante: bool = False
+    mobilidade: int | None = Field(default=None, ge=0, le=3)
+    furca: dict[str, int] = Field(default_factory=dict)
+    sitios: dict[str, SitioPerio] = Field(default_factory=dict)
+
+    @field_validator("furca")
+    @classmethod
+    def _furca(cls, v: dict[str, int]) -> dict[str, int]:
+        for f, g in v.items():
+            if f not in FACES_FURCA or g not in (0, 1, 2, 3):
+                raise ValueError(f"Furca inválida: {f}={g}")
+        return v
+
+    @field_validator("sitios")
+    @classmethod
+    def _sitios(cls, v: dict[str, SitioPerio]) -> dict[str, SitioPerio]:
+        for s in v:
+            if s not in SITIOS:
+                raise ValueError(f"Sítio inválido: {s}")
+        return v
+
+
+class PeriodontogramaIn(BaseModel):
+    data: date
+    observacao: str | None = Field(default=None, max_length=2000)
+    dentes: dict[int, DentePerio] = Field(default_factory=dict)
+
+    @field_validator("dentes")
+    @classmethod
+    def _dentes(cls, v: dict[int, DentePerio]) -> dict[int, DentePerio]:
+        for n in v:
+            if n not in PERMANENTES:
+                raise ValueError(f"Dente {n} não faz parte do periodontograma (dentição permanente, FDI).")
+        return v
+
+
+class PeriodontogramaNovo(BaseModel):
+    data: date | None = None
+
+
+class ResumoPerio(BaseModel):
+    dentes_presentes: int
+    sitios: int
+    sangramento_pct: float
+    placa_pct: float
+    supuracao: int
+    ps_media: float | None
+    nic_medio: float | None
+    ps_4_5: int
+    ps_6_mais: int
+
+
+class PeriodontogramaOut(PeriodontogramaIn):
+    id: int
+    autor: str
+    resumo: ResumoPerio
+    criado_em: Momento
+    atualizado_em: Momento
 
 
 class AnexoOut(BaseModel):
@@ -317,6 +612,7 @@ class TratamentoOut(BaseModel):
     feito: bool
     feito_em: Momento | None
     criado_em: Momento
+    evolucao_id: int | None = None  # ao finalizar: a anotação criada na evolução (para colher a assinatura)
 
 
 class OrcamentoIn(BaseModel):

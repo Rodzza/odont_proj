@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { lerPreferencia, salvarPreferencia } from '../lib/consentimento';
 import { api } from '../lib/api';
 import {
   ARCADAS,
@@ -122,20 +123,11 @@ export function Odontograma({ pacienteId }: { pacienteId: number }) {
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(0);
-  const [anatomico, setAnatomico] = useState(() => {
-    try {
-      return localStorage.getItem('odonto.visao') === 'anatomico';
-    } catch {
-      return false;
-    }
-  });
+  // Preferência guardada de vez só com aceite de cookies de preferência (lib/consentimento).
+  const [anatomico, setAnatomico] = useState(() => lerPreferencia('odonto.visao') === 'anatomico');
   const mudarVisao = (a: boolean) => {
     setAnatomico(a);
-    try {
-      localStorage.setItem('odonto.visao', a ? 'anatomico' : 'geometrico');
-    } catch {
-      /* preferência só nesta sessão */
-    }
+    salvarPreferencia('odonto.visao', a ? 'anatomico' : 'geometrico');
   };
 
   useEffect(() => {

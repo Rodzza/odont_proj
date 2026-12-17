@@ -128,8 +128,11 @@ def _salvar(db: Session, paciente: Paciente, origem: str, texto: str) -> None:
 
 
 def indexar(db: Session, paciente: Paciente, origem: str, texto: str) -> bool:
-    """Indexa um trecho sem nunca quebrar o salvamento do prontuário (falha = só não indexa)."""
-    if not ativa():
+    """Indexa um trecho sem nunca quebrar o salvamento do prontuário (falha = só não indexa).
+    Só indexa consultório com IA no plano: sem isso, o prontuário não sai para a Voyage."""
+    from ..planos import recursos_da_clinica
+
+    if not ativa() or "ia" not in recursos_da_clinica(db, paciente.clinica_id):
         return False
     try:
         with db.begin_nested():

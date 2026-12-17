@@ -38,10 +38,12 @@ def listar(
     q = select(Paciente).where(Paciente.clinica_id == u.clinica_id, Paciente.arquivado == arquivados)
     termo = busca.strip()
     if termo:
+        # autoescape trata % e _ como texto literal: sem isso, buscar "%" lista todos os pacientes
+        # (curinga do LIKE) e ignora o filtro pretendido.
         digitos = "".join(c for c in termo if c.isdigit())
-        cond = [func.lower(Paciente.nome).contains(termo.lower())]
+        cond = [func.lower(Paciente.nome).contains(termo.lower(), autoescape=True)]
         if len(digitos) >= 3:
-            cond += [Paciente.cpf.contains(digitos), Paciente.telefone.contains(digitos)]
+            cond += [Paciente.cpf.contains(digitos, autoescape=True), Paciente.telefone.contains(digitos, autoescape=True)]
         q = q.where(or_(*cond))
     return db.scalars(q.order_by(func.lower(Paciente.nome)).limit(limite)).all()
 

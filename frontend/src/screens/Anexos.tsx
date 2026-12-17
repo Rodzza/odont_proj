@@ -20,7 +20,7 @@ async function abrirArquivo(id: number): Promise<string> {
   return URL.createObjectURL(await r.blob());
 }
 
-export function Anexos({ pacienteId }: { pacienteId: number }) {
+export function Anexos({ pacienteId, ia = false }: { pacienteId: number; ia?: boolean }) {
   const [lista, setLista] = useState<Anexo[] | null>(null);
   const [descricao, setDescricao] = useState('');
   const [erro, setErro] = useState('');
@@ -35,6 +35,7 @@ export function Anexos({ pacienteId }: { pacienteId: number }) {
   }, [pacienteId]);
   useEffect(carregar, [carregar]);
   useEffect(() => {
+    if (!ia) return; // plano sem IA: nem pergunta ao servidor
     api<AnaliseIA<LeituraAnexo>[]>(`/ia/pacientes/${pacienteId}/analises?tipo=anexo`)
       .then((ls) => {
         const porAnexo: Record<number, LeituraAnexo> = {};
@@ -42,7 +43,7 @@ export function Anexos({ pacienteId }: { pacienteId: number }) {
         setLeituras(porAnexo);
       })
       .catch(() => {});
-  }, [pacienteId]);
+  }, [pacienteId, ia]);
 
   const lerComIA = async (a: Anexo) => {
     setErro('');
@@ -151,7 +152,7 @@ export function Anexos({ pacienteId }: { pacienteId: number }) {
             {leituras[vendo.anexo.id] ? (
               <LeituraIA l={leituras[vendo.anexo.id]} />
             ) : (
-              <button type="button" className="botao secundario" disabled={lendo} onClick={() => void lerComIA(vendo.anexo)}>
+              ia && <button type="button" className="botao secundario" disabled={lendo} onClick={() => void lerComIA(vendo.anexo)}>
                 {lendo ? 'Lendo o anexo…' : 'Ler com IA'}
               </button>
             )}

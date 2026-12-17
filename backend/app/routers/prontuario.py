@@ -13,6 +13,7 @@ from ..db import get_db
 from ..deps import auditar, usuario_atual
 from ..models import Anamnese, Anexo, Dente, Evolucao, Usuario
 from ..schemas import AnamneseIn, AnamneseOut, AnexoOut, DenteIn, DenteOut, EvolucaoIn, EvolucaoOut, DENTES_VALIDOS
+from .consentimento import _assinaturas, _usuarios, assinatura_out, hash_evolucao
 from .pacientes import _do_consultorio
 
 router = APIRouter(tags=["prontuário"])
@@ -22,7 +23,14 @@ ROTULO_DOENCA = {
     "epilepsia": "Epilepsia", "hepatite": "Hepatite", "problemas_renais": "Problemas renais",
     "disturbio_coagulacao": "Distúrbio de coagulação", "osteoporose": "Osteoporose", "ansiedade": "Ansiedade",
 }
-DOENCAS_ALERTA = {"diabetes", "hipertensao", "cardiopatia", "disturbio_coagulacao", "epilepsia", "hepatite"}
+DOENCAS_ALERTA = {"hipertensao", "cardiopatia", "disturbio_coagulacao"}
+# Problemas de saúde da ficha que mudam a conduta (anestésico, sangramento, profilaxia, biossegurança)
+SAUDE_ALERTA = {
+    "hepatite": "Hepatite", "tuberculose": "Tuberculose", "febre_reumatica": "Febre reumática",
+    "disturbio_pressao": "Distúrbio da pressão arterial", "marcapasso": "Marcapasso",
+    "protese_cardiaca": "Prótese cardíaca", "anemia": "Anemia", "epilepsia": "Epilepsia",
+    "neoplasias": "Neoplasia", "problemas_renais": "Problemas renais",
+}
 
 
 def alertas(a: AnamneseIn) -> list[str]:
@@ -30,12 +38,22 @@ def alertas(a: AnamneseIn) -> list[str]:
     out = []
     if a.alergias and a.alergias.strip():
         out.append(f"Alergia: {a.alergias.strip()}")
-    if a.reacao_anestesia:
-        out.append("Já teve reação à anestesia")
+    elif a.tem_alergia == "sim":
+        out.append("Alergia (não informada qual)")
+    if a.reacao_anestesia == "sim":
+        qual = (a.reacao_anestesia_qual or "").strip()
+        out.append(f"Já teve reação à anestesia: {qual}" if qual else "Já teve reação à anestesia")
     if a.sangramento_excessivo:
         out.append("Sangramento excessivo")
-    if a.gestante:
-        out.append("Gestante")
+    if a.gestante == "sim":
+        out.append(f"Gestante ({a.gestante_semanas} semanas)" if a.gestante_semanas else "Gestante")
+    if a.pressao in ("alta", "controlada"):
+        out.append("Pressão alta" if a.pressao == "alta" else "Pressão controlada com medicamento")
+    if a.problema_coracao and a.problema_coracao.strip() and a.problema_coracao.strip().lower() not in ("não", "nao", "n"):
+        out.append(f"Coração: {a.problema_coracao.strip()}")
+    if a.diabetes == "sim":
+        out.append("Diabetes")
+    out += [rotulo for k, rotulo in SAUDE_ALERTA.items() if a.saude.get(k) == "sim"]
     out += [ROTULO_DOENCA[d] for d in a.doencas if d in DOENCAS_ALERTA]
     return out
 
@@ -73,10 +91,11 @@ def salvar_anamnese(paciente_id: int, dados: AnamneseIn, request: Request, u: Us
 # ---------- Evolução (imutável) ----------
 
 
-def _evolucao_out(e: Evolucao, autores: dict[int, str], retificadas: dict[int, int]) -> EvolucaoOut:
+def _evolucao_out(e: Evolucao, autores: dict[int, str], retificadas: dict[int, int], assinatura=None) -> EvolucaoOut:
     return EvolucaoOut(
         id=e.id, texto=e.texto, dentes=[int(x) for x in e.dentes.split(",")] if e.dentes else [],
         retifica_id=e.retifica_id, retificada_por=retificadas.get(e.id), autor=autores.get(e.usuario_id, "?"), criado_em=e.criado_em,
+        assinatura=assinatura,
     )
 
 
@@ -84,11 +103,16 @@ def _evolucao_out(e: Evolucao, autores: dict[int, str], retificadas: dict[int, i
 def listar_evolucoes(paciente_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     _do_consultorio(db, u, paciente_id)
     itens = list(db.scalars(select(Evolucao).where(Evolucao.paciente_id == paciente_id).order_by(Evolucao.criado_em.desc(), Evolucao.id.desc())))
-    autores = {x.id: x.nome for x in db.scalars(select(Usuario).where(Usuario.clinica_id == u.clinica_id))}
+    usuarios = _usuarios(db, u)
+    autores = {x.id: x.nome for x in usuarios.values()}
     retificadas = {e.retifica_id: e.id for e in itens if e.retifica_id}
+    assinaturas = _assinaturas(db, u.clinica_id, "evolucao", [e.id for e in itens])
     auditar(db, u, "ver", "evolucao", paciente_id, request)
     db.commit()
-    return [_evolucao_out(e, autores, retificadas) for e in itens]
+    return [
+        _evolucao_out(e, autores, retificadas, assinatura_out(assinaturas.get(e.id), hash_evolucao(e), usuarios))
+        for e in itens
+    ]
 
 
 @router.post("/pacientes/{paciente_id}/evolucoes", response_model=EvolucaoOut, status_code=status.HTTP_201_CREATED)

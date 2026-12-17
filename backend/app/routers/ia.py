@@ -1,11 +1,18 @@
-"""Rotas das funções de IA. Toda chamada é auditada (dado de saúde enviado a um serviço externo)."""
+"""Rotas das funções de IA. Toda chamada é auditada (dado de saúde enviado a um serviço externo).
+
+Acesso:
+- `router` (/ia/status e /ia/secretaria): qualquer perfil; a secretária só vê agenda e nomes.
+- `router_clinico` (triagem, anexos, resumo, chat, busca, reindexar): lê prontuário, então o
+  main.py inclui com `exige_dentista`, igual ao prontuário.
+- Tudo menos /ia/status exige o recurso "ia" (plano Clínica) e respeita a cota diária de chamadas.
+"""
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import armazenamento
@@ -13,11 +20,28 @@ from ..db import get_db
 from ..deps import auditar, usuario_atual
 from ..ia import agentes, motor, secretaria, vetores
 from ..ia.contexto import como_texto, fontes_do_paciente, identificacao
-from ..models import AnaliseIA, Anexo, Paciente, Usuario
+from ..models import AnaliseIA, Anexo, Auditoria, Paciente, Usuario, agora
 from ..config import settings
+from ..planos import exige_recurso
 from .pacientes import _do_consultorio
 
+
+def cota_ia(u: Usuario = Depends(exige_recurso("ia")), db: Session = Depends(get_db)) -> Usuario:
+    """Limite de custo: no máximo `ia_limite_diario` chamadas de IA por consultório em 24 h.
+    Conta pela auditoria (toda chamada que deu certo grava uma linha "ia:...")."""
+    desde = agora() - timedelta(hours=24)
+    usadas = db.scalar(
+        select(func.count()).select_from(Auditoria).where(
+            Auditoria.clinica_id == u.clinica_id, Auditoria.acao.like("ia:%"), Auditoria.em >= desde
+        )
+    )
+    if usadas >= settings().ia_limite_diario:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Limite diário da IA atingido neste consultório. Tente de novo amanhã.")
+    return u
+
+
 router = APIRouter(prefix="/ia", tags=["ia"])
+router_clinico = APIRouter(prefix="/ia", tags=["ia"], dependencies=[Depends(cota_ia)])
 
 
 class Mensagem(BaseModel):
@@ -53,9 +77,18 @@ class SecretariaIn(BaseModel):
     historico: list[Mensagem] = Field(default_factory=list, max_length=30)
 
 
+class PropostaOut(BaseModel):
+    """Consulta preparada pela secretária. Só vira consulta quando o dentista confirma (POST /consultas)."""
+    paciente_id: int
+    paciente_nome: str
+    inicio: str
+    duracao_min: int
+    procedimento: str | None
+
+
 class SecretariaOut(BaseModel):
     resposta: str
-    consultas_marcadas: list[int]
+    propostas: list[PropostaOut]
 
 
 class AnaliseOut(BaseModel):
@@ -89,7 +122,7 @@ def ia_status(u: Usuario = Depends(usuario_atual)):
     return {"ativa": bool(cfg.anthropic_api_key), "busca": vetores.ativa(), "modelo": cfg.ia_modelo, "modelo_rapido": cfg.ia_modelo_rapido}
 
 
-@router.post("/pacientes/{paciente_id}/triagem", response_model=AnaliseOut, status_code=status.HTTP_201_CREATED)
+@router_clinico.post("/pacientes/{paciente_id}/triagem", response_model=AnaliseOut, status_code=status.HTTP_201_CREATED)
 def triagem(paciente_id: int, dados: TriagemIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     p = _do_consultorio(db, u, paciente_id)
     # Para a triagem basta identificação + anamnese (alertas); o resto do prontuário não é necessário.
@@ -101,7 +134,7 @@ def triagem(paciente_id: int, dados: TriagemIn, request: Request, u: Usuario = D
     return _analise_out(a)
 
 
-@router.post("/anexos/{anexo_id}/ler", response_model=AnaliseOut, status_code=status.HTTP_201_CREATED)
+@router_clinico.post("/anexos/{anexo_id}/ler", response_model=AnaliseOut, status_code=status.HTTP_201_CREATED)
 def ler_anexo(anexo_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     an = db.get(Anexo, anexo_id)
     if not an or an.clinica_id != u.clinica_id:
@@ -119,7 +152,7 @@ def ler_anexo(anexo_id: int, request: Request, u: Usuario = Depends(usuario_atua
     return _analise_out(a)
 
 
-@router.post("/pacientes/{paciente_id}/resumo", response_model=ResumoOut)
+@router_clinico.post("/pacientes/{paciente_id}/resumo", response_model=ResumoOut)
 def resumo(paciente_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     p = _do_consultorio(db, u, paciente_id)
     fontes = fontes_do_paciente(db, p)
@@ -133,7 +166,7 @@ def resumo(paciente_id: int, request: Request, u: Usuario = Depends(usuario_atua
     return ResumoOut(**r.model_dump(), fontes_detalhe=[FonteOut(**vars(por_id[i])) for i in r.fontes if i in por_id])
 
 
-@router.post("/pacientes/{paciente_id}/chat", response_model=ChatOut)
+@router_clinico.post("/pacientes/{paciente_id}/chat", response_model=ChatOut)
 def chat(paciente_id: int, dados: ChatIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     p = _do_consultorio(db, u, paciente_id)
     fontes = fontes_do_paciente(db, p)
@@ -145,7 +178,7 @@ def chat(paciente_id: int, dados: ChatIn, request: Request, u: Usuario = Depends
     return ChatOut(**r.model_dump(), fontes_detalhe=[FonteOut(**vars(por_id[i])) for i in r.fontes if i in por_id])
 
 
-@router.get("/pacientes/{paciente_id}/analises", response_model=list[AnaliseOut])
+@router_clinico.get("/pacientes/{paciente_id}/analises", response_model=list[AnaliseOut])
 def listar_analises(paciente_id: int, tipo: str | None = None, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     _do_consultorio(db, u, paciente_id)
     q = select(AnaliseIA).where(AnaliseIA.paciente_id == paciente_id)
@@ -155,11 +188,11 @@ def listar_analises(paciente_id: int, tipo: str | None = None, u: Usuario = Depe
 
 
 @router.post("/secretaria", response_model=SecretariaOut)
-def falar_secretaria(dados: SecretariaIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
-    texto, marcadas = secretaria.conversar(db, u, [(m.papel, m.texto) for m in dados.historico], dados.mensagem.strip(), request)
+def falar_secretaria(dados: SecretariaIn, request: Request, u: Usuario = Depends(cota_ia), db: Session = Depends(get_db)):
+    texto, propostas = secretaria.conversar(db, u, [(m.papel, m.texto) for m in dados.historico], dados.mensagem.strip(), request)
     auditar(db, u, "ia:secretaria", "agenda", None, request)
     db.commit()
-    return SecretariaOut(resposta=texto, consultas_marcadas=marcadas)
+    return SecretariaOut(resposta=texto, propostas=[PropostaOut(**p) for p in propostas])
 
 
 # ---------- Busca entre pacientes ----------
@@ -189,7 +222,7 @@ class BuscaOut(BaseModel):
     trechos: list[TrechoOut]
 
 
-@router.post("/busca", response_model=BuscaOut)
+@router_clinico.post("/busca", response_model=BuscaOut)
 def buscar(dados: BuscaIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     motor.modelo()  # 503 cedo se o Claude estiver desligado
     achados = vetores.buscar(db, u.clinica_id, dados.pergunta.strip())
@@ -213,8 +246,13 @@ def buscar(dados: BuscaIn, request: Request, u: Usuario = Depends(usuario_atual)
     return BuscaOut(resposta=r.resposta, sem_informacao=r.sem_informacao, pacientes=citados, trechos=trechos)
 
 
-@router.post("/reindexar")
+@router_clinico.post("/reindexar")
 def reindexar(request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    # Reindexar manda o consultório inteiro para os embeddings: no máximo 1 vez por hora.
+    recente = db.scalar(select(func.count()).select_from(Auditoria).where(
+        Auditoria.clinica_id == u.clinica_id, Auditoria.acao == "ia:reindexar", Auditoria.em >= agora() - timedelta(hours=1)))
+    if recente:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "A busca já foi reindexada há pouco. Tente de novo em uma hora.")
     n = vetores.reindexar_clinica(db, u.clinica_id)
     auditar(db, u, "ia:reindexar", "clinica", u.clinica_id, request)
     db.commit()
