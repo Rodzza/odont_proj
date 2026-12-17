@@ -19,19 +19,22 @@ import { Legal } from './screens/Legal';
 import { Login } from './screens/Login';
 import { Onboarding } from './screens/Onboarding';
 import { Pacientes } from './screens/Pacientes';
+import { Assistente } from './screens/Secretaria';
 import { Plano } from './screens/Plano';
 
 export const APP_NOME = 'DentFlow';
 
-type Aba = 'inicio' | 'agenda' | 'pacientes' | 'financeiro' | 'plano' | 'ajuda';
+type Aba = 'inicio' | 'agenda' | 'pacientes' | 'financeiro' | 'plano' | 'ajuda' | 'secretaria';
 
 /** Itens do menu. No celular, Plano e Ajuda ficam dentro de "Menu" para a barra de baixo não apertar. */
-function itensMenu(comInicio: boolean): ItemMenu<Aba>[] {
+function itensMenu(comInicio: boolean, comIA: boolean): ItemMenu<Aba>[] {
   const itens: ItemMenu<Aba>[] = [
     { id: 'inicio', rotulo: 'Início', Icone: IconeInicio, celular: true },
     { id: 'agenda', rotulo: 'Agenda', Icone: IconeAgenda, celular: true },
     { id: 'pacientes', rotulo: 'Pacientes', Icone: IconePacientes, celular: true },
     { id: 'financeiro', rotulo: 'Financeiro', Icone: IconeFinanceiro, celular: true },
+    // Assistente (secretária com IA): recurso do plano Clínica.
+    ...(comIA ? [{ id: 'secretaria' as const, rotulo: 'Assistente', Icone: IconeSecretaria }] : []),
     { id: 'plano', rotulo: 'Plano', Icone: IconePlano },
     { id: 'ajuda', rotulo: 'Ajuda', Icone: IconeAjuda },
   ];
@@ -214,7 +217,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
     <div className="shell">
       <MenuLateral
         marca={APP_NOME}
-        itens={itensMenu(!!perfil?.concluido)}
+        itens={itensMenu(!!perfil?.concluido, temRecurso(plano, 'ia'))}
         aba={aba}
         aoEscolher={setAba}
         nome={sessao.nome}
@@ -230,8 +233,9 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
         )}
         {aba === 'inicio' && perfil?.concluido && <Inicio perfil={perfil} nome={sessao.nome} irPara={setAba} retomar={retomar} />}
         {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
-        {aba === 'pacientes' && <Pacientes secretaria={sessao.papel === 'secretaria'} />}
-        {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} painel={temRecurso(plano, 'painel_financeiro')} materiais={temRecurso(plano, 'materiais')} />}
+          {aba === 'pacientes' && <Pacientes secretaria={sessao.papel === 'secretaria'} ia={temRecurso(plano, 'ia')} />}
+          {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} painel={temRecurso(plano, 'painel_financeiro')} materiais={temRecurso(plano, 'materiais')} />}
+          {aba === 'secretaria' && temRecurso(plano, 'ia') && <Assistente secretaria={sessao.papel === 'secretaria'} />}
         {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} secretaria={sessao.papel === 'secretaria'} />}
         {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
         <Rodape compacto />
@@ -249,5 +253,13 @@ function FaixaPlano({ texto, plano, irPara }: { texto: string; plano: MeuPlano |
         Ver plano
       </button>
     </p>
+  );
+}
+function IconeSecretaria() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M4 5.5h16v10H9l-5 4v-14Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M12 8l.9 1.9 1.9.9-1.9.9L12 13.6l-.9-1.9-1.9-.9 1.9-.9L12 8Z" fill="currentColor" />
+    </svg>
   );
 }

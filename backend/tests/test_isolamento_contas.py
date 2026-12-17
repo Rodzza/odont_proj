@@ -74,8 +74,15 @@ def _popular_a(client, a):
     mat = client.post("/materiais", json={"nome": "Material Secreto A", "custo": 500}, headers=a).json()["id"]
     client.put(f"/procedimentos/{proc}/materiais", json=[{"material_id": mat, "quantidade": 1}], headers=a)
     client.put(f"/consultas/{cid}/valor", json={"procedimento_id": proc, "valor": 12345}, headers=a)
+    # Ortodontia (módulo em stand-by): ligado para A e para B, para B chegar até a checagem de dono
+    from app.cli import ligar_modulo
+
+    ligar_modulo("Consultório Sorriso", "orto")
+    orto = client.post(f"/pacientes/{pid}/orto", json={"aparelho": "autoligado", "queixa": "Queixa Secreta A"}, headers=a).json()["id"]
+    client.post(f"/orto/{orto}/manutencoes", json={"observacao": "Manutenção secreta A"}, headers=a)
     ids = {
         "despesa_id": desp, "material_id": mat,
+        "tratamento_id": orto,
         "paciente_id": pid, "evolucao_id": evo, "termo_id": termo, "assinatura_id": assinatura, "consulta_id": cid, "proc_id": proc, "orc_id": orc2, "item_id": trat,
         "parcela_id": apr["parcelas"][0]["id"], "exame_id": exame, "anexo_id": anexo, "numero": 16, "evo": evo,
     }
@@ -109,6 +116,9 @@ CORPOS = {
     "/consultas/{consulta_id}/valor": {"valor": 1},
     "/consultas/{consulta_id}/valor/limpar": {},
     "/consultas/{consulta_id}/receber": {"forma": "pix", "pago_em": date.today().isoformat()},
+    "/pacientes/{paciente_id}/orto": {"aparelho": "autoligado"},
+    "/orto/{tratamento_id}": {"aparelho": "autoligado"},
+    "/orto/{tratamento_id}/manutencoes": {"observacao": "Invasor"},
 }
 
 
@@ -122,6 +132,7 @@ def _foto(client, a, ids):
         f"/pacientes/{pid}/anexos", "/onboarding", f"/pacientes/{pid}/termos", "/termos/modelo",
         f"/termos/{ids['termo_id']}", f"/assinaturas/{ids['assinatura_id']}/imagem",
         "/despesas", "/materiais", f"/procedimentos/{ids['proc_id']}/materiais", f"/consultas/{ids['consulta_id']}/valor", "/painel",
+        f"/pacientes/{pid}/orto",
     ]
     foto = {}
     for u in urls:
@@ -156,6 +167,9 @@ def test_outro_consultorio_nao_le_nem_altera_nada(client):
     a = entrar(client)
     ids = _popular_a(client, a)
     b = entrar(client, "bia@outro.com", "Clínica B")
+    from app.cli import ligar_modulo
+
+    ligar_modulo("Clínica B", "orto")
     antes = _foto(client, a, ids)
 
     testadas = 0
