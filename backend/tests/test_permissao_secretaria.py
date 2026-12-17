@@ -58,3 +58,23 @@ def test_permissao_e_por_consultorio(client, auth):
     b = entrar(client, "bia@outro.com", "Clínica B")
     assert client.get("/permissoes/secretaria", headers=b).json() == {"altera_financeiro": False}
     assert client.put("/permissoes/secretaria", json={"altera_financeiro": True, "clinica_id": 1}, headers=b).status_code == 422
+
+
+def test_painel_da_secretaria_so_leitura_sem_autorizacao(client, auth):
+    """PR 11: valor/receber da consulta, despesas e materiais seguem a mesma autorização."""
+    sec = _secretaria(client, auth)
+    hoje = date.today().isoformat()
+    pid = client.post("/pacientes", json={"nome": "Maria Souza"}, headers=auth).json()["id"]
+    cid = client.post("/consultas", json={"paciente_id": pid, "inicio": f"{hoje}T10:00", "duracao_min": 30, "status": "confirmada"}, headers=auth).json()["id"]
+    assert client.get("/painel", headers=sec).status_code == 200
+    assert client.get(f"/consultas/{cid}/valor", headers=sec).status_code == 200
+    for m, url, corpo in [
+        ("PUT", f"/consultas/{cid}/valor", {"valor": 100}),
+        ("POST", f"/consultas/{cid}/receber", {"forma": "pix", "pago_em": hoje}),
+        ("POST", "/despesas", {"descricao": "Luz", "categoria": "contas", "valor": 100, "data": hoje}),
+        ("POST", "/materiais", {"nome": "Resina", "custo": 100}),
+    ]:
+        assert client.request(m, url, headers=sec, json=corpo).status_code == 403, url
+    client.put("/permissoes/secretaria", json={"altera_financeiro": True}, headers=auth)
+    assert client.put(f"/consultas/{cid}/valor", headers=sec, json={"valor": 100}).status_code == 200
+    assert client.post("/despesas", headers=sec, json={"descricao": "Luz", "categoria": "contas", "valor": 100, "data": hoje}).status_code == 201

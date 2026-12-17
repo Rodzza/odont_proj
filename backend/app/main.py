@@ -4,6 +4,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
+from .routers import gestao  # painel financeiro, despesas e materiais
 from sqlalchemy import text
 
 from .db import Base, engine
@@ -73,6 +74,7 @@ def criar_app() -> FastAPI:
     app.include_router(cadastro.router)
     app.include_router(permissoes.router)
 
+    app.include_router(gestao.router)
     # A busca entre pacientes precisa do pgvector. Se o banco não tiver a extensão, o resto do
     # sistema sobe normal e só a tabela trecho_vetor fica de fora (a busca responde erro).
     vetor = vetores.TrechoVetor.__table__

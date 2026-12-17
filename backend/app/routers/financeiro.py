@@ -400,6 +400,14 @@ def resumo(
     for p in pagas:
         recebido += p.valor
         por_forma[p.forma or "?"] = por_forma.get(p.forma or "?", 0) + p.valor
+    # Consultas avulsas recebidas pelo Painel do mês (fora de orçamento) também entram no recebido.
+    from ..models_gestao import ConsultaValor
+
+    for cv in db.scalars(select(ConsultaValor).where(
+        ConsultaValor.clinica_id == u.clinica_id, ConsultaValor.pago_em >= de, ConsultaValor.pago_em <= ate
+    )):
+        recebido += cv.valor
+        por_forma[cv.forma or "?"] = por_forma.get(cv.forma or "?", 0) + cv.valor
 
     abertas = list(db.scalars(
         select(Parcela).where(Parcela.clinica_id == u.clinica_id, Parcela.pago_em.is_(None), Parcela.cancelada.is_(False))

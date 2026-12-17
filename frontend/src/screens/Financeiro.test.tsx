@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { salvarSessao } from '../lib/api';
 import { Financeiro } from './Financeiro';
@@ -23,6 +24,12 @@ function servidor(liberado: boolean) {
   });
 }
 
+/** Com o painel do mês (plano Profissional) a tela abre no Painel; as contas ficam na aba ao lado. */
+async function abrirContas() {
+  const aba = screen.queryByRole('tab', { name: 'Contas a receber' });
+  if (aba) await userEvent.click(aba);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   salvarSessao(null);
@@ -32,7 +39,8 @@ describe('Financeiro e a secretária', () => {
   it('sem autorização: vê quem deve e lembra no WhatsApp, mas não recebe', async () => {
     salvarSessao({ token: 't', nome: 'Carla', clinica: 'Sorriso', papel: 'secretaria' });
     servidor(false);
-    render(<Financeiro clinica="Sorriso" />);
+    render(<Financeiro clinica="Sorriso" painel={false} materiais={false} />);
+    await abrirContas();
     expect(await screen.findByText('Maria Souza')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Lembrar no WhatsApp' })).toHaveAttribute('href', expect.stringContaining('wa.me/5591988887777'));
     expect(await screen.findByText(/precisa de autorização do dentista/)).toBeInTheDocument();
@@ -43,14 +51,15 @@ describe('Financeiro e a secretária', () => {
   it('com autorização do dentista: a secretária recebe', async () => {
     salvarSessao({ token: 't', nome: 'Carla', clinica: 'Sorriso', papel: 'secretaria' });
     servidor(true);
-    render(<Financeiro clinica="Sorriso" />);
+    render(<Financeiro clinica="Sorriso" painel={false} materiais={false} />);
+    await abrirContas();
     expect(await screen.findByRole('button', { name: 'Receber' })).toBeInTheDocument();
   });
 
   it('o dentista vê a chave para liberar a secretária', async () => {
     salvarSessao({ token: 't', nome: 'Dra. Ana', clinica: 'Sorriso', papel: 'dentista' });
     servidor(false);
-    render(<Financeiro clinica="Sorriso" />);
+    render(<Financeiro clinica="Sorriso" painel={false} materiais={false} />);
     expect(await screen.findByRole('checkbox', { name: /Secretária pode alterar valores/ })).not.toBeChecked();
   });
 });
