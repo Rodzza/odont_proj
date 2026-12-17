@@ -7,6 +7,7 @@ Acesso:
 - O que chama a IA exige o recurso "ia" (plano Clínica) e respeita a cota diária de chamadas.
 """
 import json
+import threading
 from html import escape
 from datetime import datetime, timedelta
 from typing import Literal
@@ -27,17 +28,28 @@ from ..planos import exige_recurso
 from .pacientes import _do_consultorio
 
 
+_trava_cota = threading.Lock()
+
+
 def cota_ia(u: Usuario = Depends(exige_recurso("ia")), db: Session = Depends(get_db)) -> Usuario:
     """Limite de custo: no máximo `ia_limite_diario` chamadas de IA por consultório em 24 h.
-    Conta pela auditoria (toda chamada que deu certo grava uma linha "ia:...")."""
+
+    A vaga é RESERVADA antes de chamar a IA (linha "ia:uso" na auditoria, gravada na hora), sob uma
+    trava: pedidos simultâneos não passam todos pela mesma contagem. Chamada que falhar também conta
+    (o limite é de custo, e o custo pode ter acontecido). Com 2+ servidores a trava é por servidor:
+    o excesso possível é de poucas chamadas, não ilimitado.
+    """
     desde = agora() - timedelta(hours=24)
-    usadas = db.scalar(
-        select(func.count()).select_from(Auditoria).where(
-            Auditoria.clinica_id == u.clinica_id, Auditoria.acao.like("ia:%"), Auditoria.em >= desde
+    with _trava_cota:
+        usadas = db.scalar(
+            select(func.count()).select_from(Auditoria).where(
+                Auditoria.clinica_id == u.clinica_id, Auditoria.acao == "ia:uso", Auditoria.em >= desde
+            )
         )
-    )
-    if usadas >= settings().ia_limite_diario:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Limite diário da IA atingido neste consultório. Tente de novo amanhã.")
+        if usadas >= settings().ia_limite_diario:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Limite diário da IA atingido neste consultório. Tente de novo amanhã.")
+        db.add(Auditoria(clinica_id=u.clinica_id, usuario_id=u.id, acao="ia:uso", entidade="cota", entidade_id=None))
+        db.commit()
     return u
 
 

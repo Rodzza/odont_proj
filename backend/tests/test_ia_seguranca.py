@@ -167,3 +167,25 @@ def test_busca_escapa_texto_do_prontuario(client, auth, monkeypatch):
     assert client.post("/ia/busca", headers=auth, json={"pergunta": "quem?"}).status_code == 200
     enviado = f.chamadas[0]["mensagem"]
     assert enviado.count("</trecho>") == 1 and "&lt;/trecho&gt;" in enviado
+
+
+def test_cota_resiste_a_pedidos_simultaneos(client, auth, monkeypatch):
+    """Red Team 17/12: 8 pedidos ao mesmo tempo com limite 3 passavam todos (contagem antes de gravar)."""
+    import threading
+    import time
+
+    monkeypatch.setattr(settings(), "anthropic_api_key", "chave-falsa")
+    monkeypatch.setattr(settings(), "ia_limite_diario", 3)
+
+    def lento(**kw):
+        time.sleep(0.3)
+        return agentes.Triagem(cor="verde", prazo="semana", motivo="ok", sinais_de_alerta=[], orientacao_paciente="ok")
+
+    monkeypatch.setattr(motor, "rodar", lento)
+    pid = paciente(client, auth)
+    codigos = []
+    ts = [threading.Thread(target=lambda: codigos.append(
+        client.post(f"/ia/pacientes/{pid}/triagem", headers=auth, json={"queixa": "dor de dente"}).status_code)) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert sorted(codigos) == [201, 201, 201, 429, 429, 429, 429, 429]
