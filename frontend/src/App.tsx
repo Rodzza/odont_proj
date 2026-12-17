@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuraCarregando } from './components/AuraCarregando';
 import { BannerCookies } from './components/BannerCookies';
+import { ProtecaoTela } from './components/ProtecaoTela';
 import { Rodape } from './components/Rodape';
 import { Tour } from './components/Tour';
 import { MenuLateral, type ItemMenu } from './components/MenuLateral';
@@ -197,6 +198,20 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
     setTour(false);
     marcarTourVisto().catch(() => {});
   }, []);
+  // Ficha aberta a partir do Assistente (busca entre pacientes). Trocar de menu volta para a lista.
+  const [fichaAberta, setFichaAberta] = useState<number | null>(null);
+  const abrirFicha = (id: number) => {
+    setFichaAberta(id);
+    setAba('pacientes');
+  };
+  const escolher = (a: Aba) => {
+    setFichaAberta(null);
+    setAba(a);
+  };
+  // Saiu de Pacientes por qualquer caminho (menu, Início, convite de plano): a próxima visita abre a lista.
+  useEffect(() => {
+    if (aba !== 'pacientes') setFichaAberta(null);
+  }, [aba]);
   const upgrade = mostraUpgrade(plano);
   const [dicasFechadas, setDicasFechadas] = useState<Recurso[]>([]);
   const dica = DICA[aba];
@@ -229,7 +244,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
           marca={APP_NOME}
           itens={itensMenu(!!perfil?.concluido, temRecurso(plano, 'ia'))}
           aba={aba}
-          aoEscolher={setAba}
+          aoEscolher={escolher}
           nome={sessao.nome}
           clinica={sessao.clinica}
           aoSair={sair}
@@ -241,13 +256,15 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
           {mostraDica && (
             <DicaUpgrade recurso={dica} aoVerPlanos={() => setAba('plano')} aoFechar={() => setDicasFechadas((d) => [...d, dica])} />
           )}
+          <ProtecaoTela chave={aba}>
           {aba === 'inicio' && perfil?.concluido && <Inicio perfil={perfil} nome={sessao.nome} irPara={setAba} retomar={retomar} />}
           {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
-          {aba === 'pacientes' && <Pacientes secretaria={sessao.papel === 'secretaria'} ia={temRecurso(plano, 'ia')} />}
+          {aba === 'pacientes' && <Pacientes key={fichaAberta ?? 'lista'} secretaria={sessao.papel === 'secretaria'} ia={temRecurso(plano, 'ia')} fichaInicial={fichaAberta} />}
           {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} painel={temRecurso(plano, 'painel_financeiro')} materiais={temRecurso(plano, 'materiais')} />}
-          {aba === 'secretaria' && temRecurso(plano, 'ia') && <Assistente secretaria={sessao.papel === 'secretaria'} />}
+          {aba === 'secretaria' && temRecurso(plano, 'ia') && <Assistente secretaria={sessao.papel === 'secretaria'} aoAbrirPaciente={abrirFicha} />}
           {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} secretaria={sessao.papel === 'secretaria'} />}
           {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
+          </ProtecaoTela>
           <Rodape compacto />
         </main>
         {tour && <Tour passos={passosDoTour(upgrade)} aoTerminar={fimDoTour} />}

@@ -7,7 +7,7 @@ from ..config import settings
 
 
 class IAIndisponivel(HTTPException):
-    def __init__(self, msg: str = "IA desligada: defina ANTHROPIC_API_KEY no .env do servidor."):
+    def __init__(self, msg: str = "A IA ainda não foi ligada no DentFlow. Assim que for ligada, esta função passa a funcionar."):
         super().__init__(status.HTTP_503_SERVICE_UNAVAILABLE, msg)
 
 

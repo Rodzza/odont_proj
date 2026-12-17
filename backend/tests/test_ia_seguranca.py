@@ -189,3 +189,10 @@ def test_cota_resiste_a_pedidos_simultaneos(client, auth, monkeypatch):
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert sorted(codigos) == [201, 201, 201, 429, 429, 429, 429, 429]
+
+
+def test_status_nao_mostra_contagem_de_prontuarios_para_secretaria(client, auth, monkeypatch):
+    monkeypatch.setattr(settings(), "voyage_api_key", "chave-falsa")
+    sec = _secretaria(client, auth)
+    assert client.get("/ia/status", headers=sec).json()["indexados"] is None
+    assert client.get("/ia/status", headers=auth).json()["indexados"] == 0

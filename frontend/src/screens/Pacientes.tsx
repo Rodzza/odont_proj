@@ -34,8 +34,8 @@ const ABAS_SECRETARIA: AbaFicha[] = ['dados', 'orcamentos'];
 type Tela = { tipo: 'lista' } | { tipo: 'novo' } | { tipo: 'ficha'; id: number } | { tipo: 'editar'; paciente: Paciente };
 
 /** `ia`: o plano tem IA (Clínica/Fundador); sem isso a aba Assistente IA e o "Ler com IA" somem. */
-export function Pacientes({ secretaria = false, ia = false }: { secretaria?: boolean; ia?: boolean }) {
-  const [tela, setTela] = useState<Tela>({ tipo: 'lista' });
+export function Pacientes({ secretaria = false, ia = false, fichaInicial = null }: { secretaria?: boolean; ia?: boolean; fichaInicial?: number | null }) {
+  const [tela, setTela] = useState<Tela>(fichaInicial ? { tipo: 'ficha', id: fichaInicial } : { tipo: 'lista' });
   if (tela.tipo === 'novo') return <PacienteForm onCancelar={() => setTela({ tipo: 'lista' })} onSalvo={(p) => setTela({ tipo: 'ficha', id: p.id })} />;
   if (tela.tipo === 'editar')
     return <PacienteForm paciente={tela.paciente} onCancelar={() => setTela({ tipo: 'ficha', id: tela.paciente.id })} onSalvo={(p) => setTela({ tipo: 'ficha', id: p.id })} />;

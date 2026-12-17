@@ -1,37 +1,61 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, historicoParaIA, type MensagemIA } from '../lib/api';
+import { api, historicoParaIA, type MensagemIA, type StatusIA } from '../lib/api';
+import { IADesligada } from '../components/IADesligada';
 import { BuscaPacientes } from './BuscaPacientes';
 
-/** Menu "Assistente": secretária (agenda) e busca entre pacientes (esta só para o dentista: lê prontuário). */
-export function Assistente({ secretaria = false }: { secretaria?: boolean }) {
+/** Status vazio: usado quando o servidor não responde (a tela abre com aviso, nunca em branco). */
+const SEM_STATUS: StatusIA = { ativa: false, busca: false, indexados: null };
+
+/**
+ * Menu "Assistente": secretária (agenda) e busca entre pacientes (esta só para o dentista: lê prontuário).
+ * As duas abas ficam montadas (só uma aparece): trocar de aba não apaga a conversa nem o resultado.
+ */
+export function Assistente({ secretaria = false, aoAbrirPaciente }: { secretaria?: boolean; aoAbrirPaciente?: (id: number) => void }) {
   const [aba, setAba] = useState<'secretaria' | 'busca'>('secretaria');
-  const [status, setStatus] = useState<{ ativa: boolean; busca: boolean } | null>(null);
-  useEffect(() => {
-    api<{ ativa: boolean; busca: boolean }>('/ia/status')
-      .then(setStatus)
-      .catch(() => setStatus({ ativa: false, busca: false }));
-  }, []);
+  const [status, setStatus] = useState<StatusIA | null>(null);
+  const carregarStatus = () => {
+    api<StatusIA>('/ia/status')
+      .then((s) => setStatus({ ...SEM_STATUS, ...s }))
+      // Falha ao ATUALIZAR mantém o que já estava na tela (não desliga tudo por um tropeço de rede).
+      .catch(() => setStatus((s) => s ?? SEM_STATUS));
+  };
+  useEffect(carregarStatus, []);
+
   return (
-    <div>
+    <div className="assistente">
       <div className="topo">
         <div>
           <h1 className="dia-titulo">Assistente</h1>
-          <p className="resumo">{aba === 'secretaria' ? 'Peça para ver a agenda ou marcar consultas. Nada entra na agenda sem você apertar Confirmar.' : 'Pergunte sobre todos os pacientes de uma vez.'}</p>
+          <p className="resumo">
+            {aba === 'secretaria'
+              ? 'Peça para ver a agenda ou marcar consultas. Nada entra na agenda sem você apertar Confirmar.'
+              : 'Pergunte sobre todos os pacientes de uma vez. A IA lê os prontuários e mostra quem tem o que você procura.'}
+          </p>
         </div>
       </div>
       <div className="abas" role="tablist" aria-label="Assistente">
-        <button type="button" role="tab" className="aba" aria-selected={aba === 'secretaria'} onClick={() => setAba('secretaria')}>
+        <button type="button" role="tab" id="aba-secretaria" aria-controls="painel-secretaria" className="aba" aria-selected={aba === 'secretaria'} onClick={() => setAba('secretaria')}>
           Secretária
         </button>
         {!secretaria && (
-          <button type="button" role="tab" className="aba" aria-selected={aba === 'busca'} onClick={() => setAba('busca')}>
+          <button type="button" role="tab" id="aba-busca" aria-controls="painel-busca" className="aba" aria-selected={aba === 'busca'} onClick={() => setAba('busca')}>
             Busca entre pacientes
           </button>
         )}
       </div>
       {status === null && <p className="muted">Carregando…</p>}
-      {status && aba === 'secretaria' && <Secretaria ativa={status.ativa} />}
-      {status && aba === 'busca' && !secretaria && <BuscaPacientes ativa={status.ativa && status.busca} />}
+      {status && (
+        <>
+          <div role="tabpanel" id="painel-secretaria" aria-labelledby="aba-secretaria" hidden={aba !== 'secretaria'}>
+            <Secretaria ativa={status.ativa} />
+          </div>
+          {!secretaria && (
+            <div role="tabpanel" id="painel-busca" aria-labelledby="aba-busca" hidden={aba !== 'busca'}>
+              <BuscaPacientes status={status} aoReindexar={carregarStatus} aoAbrirPaciente={aoAbrirPaciente} />
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -45,6 +69,8 @@ export interface PropostaConsulta {
   procedimento: string | null;
 }
 
+const SUGESTOES_SECRETARIA = ['Quais horários livres tem amanhã?', 'Como está a agenda desta semana?', 'Quem está marcado para hoje à tarde?'];
+
 function Secretaria({ ativa }: { ativa: boolean }) {
   const [msgs, setMsgs] = useState<MensagemIA[]>([]);
   const [texto, setTexto] = useState('');
@@ -53,6 +79,14 @@ function Secretaria({ ativa }: { ativa: boolean }) {
   const [marcadas, setMarcadas] = useState(0);
   const [propostas, setPropostas] = useState<PropostaConsulta[]>([]);
   const [salvando, setSalvando] = useState(false);
+  const fimRef = useRef<HTMLDivElement>(null);
+  const emCurso = useRef(false); // trava contra clique duplo (o estado só muda no próximo desenho)
+
+  // Chaves: o efeito não pode devolver nada além de uma função. No Chrome novo, scrollIntoView
+  // devolve uma Promise; devolvida aqui, o React quebrava a tela inteira ao trocar de aba.
+  useEffect(() => {
+    if (msgs.length || carregando) fimRef.current?.scrollIntoView?.({ block: 'end' });
+  }, [msgs, carregando]);
 
   const confirmar = async (p: PropostaConsulta) => {
     setErro('');
@@ -69,14 +103,11 @@ function Secretaria({ ativa }: { ativa: boolean }) {
     }
     setSalvando(false);
   };
-  const fimRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => fimRef.current?.scrollIntoView?.({ block: 'end' }), [msgs, carregando]);
-
-  const enviar = async (e: FormEvent) => {
-    e.preventDefault();
-    const mensagem = texto.trim();
-    if (!mensagem) return;
+  const mandar = async (mensagem: string) => {
+    mensagem = mensagem.trim();
+    if (!mensagem || emCurso.current) return;
+    emCurso.current = true;
     setErro('');
     setCarregando(true);
     const historico = historicoParaIA(msgs);
@@ -85,24 +116,36 @@ function Secretaria({ ativa }: { ativa: boolean }) {
     try {
       const r = await api<{ resposta: string; propostas: PropostaConsulta[] }>('/ia/secretaria', { method: 'POST', body: { mensagem, historico } });
       setMsgs((m) => [...m, { papel: 'assistant', texto: r.resposta }]);
-      if (r.propostas.length) setPropostas((ps) => [...ps, ...r.propostas]);
+      if (r.propostas?.length) setPropostas((ps) => [...ps, ...r.propostas]);
     } catch (err) {
       setErro((err as Error).message);
     }
+    emCurso.current = false;
     setCarregando(false);
   };
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    void mandar(texto);
+  };
+
+  if (!ativa) return <IADesligada oque="A secretária com IA" />;
 
   return (
     <div className="secretaria">
-      {marcadas > 0 && <p className="aviso pequeno">{marcadas === 1 ? '1 consulta marcada' : `${marcadas} consultas marcadas`} — veja na Agenda</p>}
-      {!ativa && (
-        <p className="aviso">
-          A IA está desligada. Coloque a <code>ANTHROPIC_API_KEY</code> no <code>.env</code> do servidor.
-        </p>
-      )}
+      {marcadas > 0 && <p className="aviso pequeno">{marcadas === 1 ? '1 consulta marcada' : `${marcadas} consultas marcadas`}. Veja na Agenda.</p>}
       <div className="chat chat--alto" aria-live="polite">
         {msgs.length === 0 && (
-          <p className="muted">Ex.: “Quais horários livres tem na quinta à tarde?”, “Marca a Maria Silva sexta às 14h para limpeza.”</p>
+          <div className="ia-boas-vindas">
+            <p className="muted">Escreva como falaria com a sua secretária. Exemplos:</p>
+            <div className="chips">
+              {SUGESTOES_SECRETARIA.map((s) => (
+                <button key={s} type="button" className="chip chip--sugestao" disabled={carregando} onClick={() => void mandar(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+            <p className="muted pequeno">Para marcar: “Marca a Maria Silva sexta às 14h para limpeza.” Você confere e confirma antes de entrar na agenda.</p>
+          </div>
         )}
         {msgs.map((m, i) => (
           <div key={i} className={`bolha bolha--${m.papel}`}>
@@ -133,9 +176,9 @@ function Secretaria({ ativa }: { ativa: boolean }) {
           {erro}
         </p>
       )}
-      <form className="chat-envio" onSubmit={(e) => void enviar(e)}>
-        <input className="busca" value={texto} maxLength={2000} onChange={(e) => setTexto(e.target.value)} placeholder="Escreva para a secretária" aria-label="Mensagem" disabled={!ativa} />
-        <button type="submit" className="botao" disabled={carregando || !texto.trim() || !ativa}>
+      <form className="chat-envio" onSubmit={enviar}>
+        <input className="busca" value={texto} maxLength={2000} onChange={(e) => setTexto(e.target.value)} placeholder="Escreva para a secretária" aria-label="Mensagem" />
+        <button type="submit" className="botao" disabled={carregando || !texto.trim()}>
           Enviar
         </button>
       </form>

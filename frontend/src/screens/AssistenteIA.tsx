@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { IADesligada } from '../components/IADesligada';
 import { api, historicoParaIA, type AnaliseIA, type FonteIA, type MensagemIA, type RespostaChatIA, type ResumoIA, type Triagem } from '../lib/api';
 
 const COR_ROTULO: Record<Triagem['cor'], string> = {
@@ -21,11 +22,7 @@ export function AssistenteIA({ pacienteId }: { pacienteId: number }) {
 
   if (ativa === null) return <p className="muted">Carregando…</p>;
   if (!ativa)
-    return (
-      <p className="aviso">
-        A IA está desligada. Para ligar, coloque a <code>ANTHROPIC_API_KEY</code> no arquivo <code>.env</code> do servidor e reinicie.
-      </p>
-    );
+    return <IADesligada />;
   return (
     <div className="ia">
       <p className="muted pequeno">{AVISO}</p>

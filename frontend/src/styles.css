@@ -628,3 +628,24 @@ body.imprimindo { overflow: hidden; }
 .ortodontia { display: grid; gap: 16px; }
 .cartao-orto { background: var(--branco); border: 1px solid var(--linha); border-radius: 12px; padding: 16px; display: grid; gap: 10px; }
 .cartao-orto h3 { margin: 0; font-size: 1.05rem; }
+
+/* Assistente IA: sugestões, resultado da busca e proteção de tela */
+.ia-desligada { display: grid; gap: 6px; }
+.ia-desligada p { margin: 0; }
+.ia-boas-vindas { display: grid; gap: 10px; padding: 4px 2px; }
+.ia-boas-vindas p { margin: 0; }
+.chip--sugestao { min-height: 34px; font-size: 0.9rem; text-align: left; }
+.busca-ia .aviso { display: grid; gap: 8px; justify-items: start; }
+.busca-ia .aviso p { margin: 0; }
+.busca-ia-pacientes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.busca-ia-pacientes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--raio-sm); background: var(--porcelana); }
+.busca-ia-pacientes li p { margin: 2px 0 0; color: var(--cinza); }
+.busca-ia-pacientes .botao { flex: none; }
+.busca-ia-anteriores { display: grid; gap: 6px; }
+.protecao-tela { display: grid; gap: 8px; justify-items: center; margin: 24px 0; }
+.protecao-tela p { margin: 0; }
+.protecao-tela--inteira { margin: 10vh auto; max-width: 520px; }
+.protecao-acoes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
+@media (max-width: 560px) {
+  .busca-ia-pacientes li { flex-direction: column; align-items: stretch; }
+}

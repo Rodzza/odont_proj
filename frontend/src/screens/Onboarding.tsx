@@ -28,7 +28,9 @@ export function Onboarding({ perfil: inicial, clinica, pagante, aoTerminar, aoSa
   const t = tom(r.papel);
 
   // Cada tela nova: foco no título (leitor de tela e teclado começam do topo).
-  useEffect(() => titulo.current?.focus(), [etapa]);
+  useEffect(() => {
+    titulo.current?.focus();
+  }, [etapa]);
 
   /** Salva no perfil da clínica e só então muda de tela. */
   const salvar = async (dados: Parameters<typeof salvarPerfil>[0], acao?: () => Promise<Perfil>) => {

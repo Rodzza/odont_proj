@@ -369,6 +369,12 @@ export interface MensagemIA {
 /** Histórico que vai para a IA: só as últimas trocas (o servidor aceita até 30 mensagens de até 4000 letras). */
 export const historicoParaIA = (msgs: MensagemIA[]): MensagemIA[] =>
   msgs.slice(-12).map(({ papel, texto }) => ({ papel, texto: texto.slice(0, 4000) }));
+/** GET /ia/status. `indexados` = registros do consultório na busca (null = busca indisponível no banco). */
+export interface StatusIA {
+  ativa: boolean;
+  busca: boolean;
+  indexados: number | null;
+}
 export interface BuscaIA {
   resposta: string;
   sem_informacao: boolean;

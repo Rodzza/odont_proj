@@ -24,6 +24,7 @@ from ..ia import agentes, motor, secretaria, vetores
 from ..ia.contexto import como_texto, fontes_do_paciente, identificacao
 from ..models import AnaliseIA, Anexo, Auditoria, Paciente, Usuario, agora
 from ..config import settings
+from ..lgpd import DENTISTA, papel_de
 from ..planos import exige_recurso
 from .pacientes import _do_consultorio
 
@@ -132,9 +133,20 @@ def _guardar(db: Session, u: Usuario, paciente_id: int, tipo: str, resultado: Ba
 
 
 @router.get("/status")
-def ia_status(u: Usuario = Depends(usuario_atual)):
+def ia_status(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """O que está ligado. Nunca dá erro: a tela usa isto para mostrar aviso em vez de quebrar.
+    `indexados` = trechos do consultório na busca (None = banco sem a tabela da busca)."""
     cfg = settings()
-    return {"ativa": bool(cfg.anthropic_api_key), "busca": vetores.ativa(), "modelo": cfg.ia_modelo, "modelo_rapido": cfg.ia_modelo_rapido}
+    tabela, n = vetores.indexados(db, u.clinica_id)
+    if papel_de(db, u) != DENTISTA:
+        n = None  # a contagem é sobre prontuários: a secretária não vê
+    return {
+        "ativa": bool(cfg.anthropic_api_key),
+        "busca": vetores.ativa() and tabela,
+        "indexados": n,
+        "modelo": cfg.ia_modelo,
+        "modelo_rapido": cfg.ia_modelo_rapido,
+    }
 
 
 @router_clinico.post("/pacientes/{paciente_id}/triagem", response_model=AnaliseOut, status_code=status.HTTP_201_CREATED)

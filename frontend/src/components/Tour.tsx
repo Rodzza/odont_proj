@@ -37,7 +37,9 @@ export function Tour({ passos, aoTerminar }: { passos: PassoTour[]; aoTerminar: 
     window.addEventListener('resize', medir);
     return () => window.removeEventListener('resize', medir);
   }, [medir]);
-  useEffect(() => principal.current?.focus(), [i]);
+  useEffect(() => {
+    principal.current?.focus();
+  }, [i]);
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.key === 'Escape') aoTerminar();
