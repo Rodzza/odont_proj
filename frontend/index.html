@@ -6,9 +6,63 @@
     <meta name="theme-color" content="#0F4C4A" />
     <meta name="robots" content="noindex" />
     <title>DentFlow</title>
+    <style>
+      /* Animação de carregamento "aura" (DentFlow). Fica aqui para já aparecer antes do
+         JavaScript carregar (#splash); o componente AuraCarregando usa as mesmas classes. */
+      .aura { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 10px;
+        padding: 24px; overflow: hidden; text-align: center; color: #fff; background: #0f4c4a;
+        font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; transition: opacity 0.45s ease, filter 0.45s ease; }
+      .aura.saindo { opacity: 0; filter: blur(10px); pointer-events: none; }
+      .aura > :not(.aura-cores) { position: relative; }
+      .aura-cores { position: absolute; inset: -25%; filter: blur(52px) saturate(1.3); }
+      .aura-cores i { position: absolute; width: 60vmax; height: 60vmax; opacity: 0.92; mix-blend-mode: screen;
+        border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%;
+        animation: aura-orbita 16s linear infinite, aura-forma 7s ease-in-out infinite alternate;
+        animation-delay: var(--fase, 0s); }
+      .aura-cores i:nth-child(1) { left: 2%; top: 6%; background: radial-gradient(circle at 40% 40%, #7fd8c6, transparent 62%); }
+      .aura-cores i:nth-child(2) { right: -4%; top: 22%; background: radial-gradient(circle at 50% 50%, #f07a95, transparent 60%);
+        animation-duration: 21s, 9s; animation-direction: reverse, alternate; }
+      .aura-cores i:nth-child(3) { left: 18%; bottom: -6%; background: radial-gradient(circle at 50% 50%, #5aa9d6, transparent 60%);
+        animation-duration: 25s, 11s; }
+      .aura-cores i:nth-child(4) { left: 34%; top: 30%; width: 38vmax; height: 38vmax; background: radial-gradient(circle, #b9a3ff, transparent 62%);
+        opacity: 0.55; animation-duration: 13s, 6s; animation-direction: reverse, alternate; }
+      .aura-centro { width: 104px; height: 104px; display: grid; place-items: center; margin-bottom: 8px; }
+      .aura-centro::before { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.14);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 12px 40px -12px rgba(0, 0, 0, 0.35);
+        -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+      .aura-halo { position: absolute; inset: 8px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5);
+        animation: aura-onda 2.6s ease-out infinite; animation-delay: var(--fase, 0s); }
+      .aura-dente { position: relative; width: 42px; height: 42px; fill: #fff; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.18));
+        animation: aura-respira 2.6s ease-in-out infinite; animation-delay: var(--fase, 0s); }
+      .aura-msg { margin: 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.01em; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.2); }
+      .aura-detalhe { margin: 0; max-width: 32ch; font-size: 0.92rem; line-height: 1.45; opacity: 0.88; }
+      .aura-marca { position: absolute !important; left: 0; right: 0; bottom: max(24px, env(safe-area-inset-bottom)); font-weight: 700;
+        letter-spacing: 0.08em; font-size: 0.8rem; text-transform: uppercase; opacity: 0.7; }
+      @keyframes aura-orbita { from { transform: rotate(0deg) translateX(7vmax) rotate(0deg); } to { transform: rotate(360deg) translateX(7vmax) rotate(-360deg); } }
+      @keyframes aura-forma {
+        from { border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; scale: 1; }
+        to { border-radius: 63% 37% 41% 59% / 58% 63% 37% 42%; scale: 1.12; } }
+      @keyframes aura-onda { from { transform: scale(0.85); opacity: 0.9; } to { transform: scale(1.7); opacity: 0; } }
+      @keyframes aura-respira { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.06); } }
+      @media (prefers-reduced-motion: reduce) {
+        .aura-cores i, .aura-halo, .aura-dente { animation: none; }
+        .aura-halo { opacity: 0; }
+        .aura, .aura.saindo { transition: opacity 0.2s linear; filter: none; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Aparece até o JavaScript carregar; main.tsx esmaece e remove. -->
+    <div id="splash" class="aura" role="status" aria-live="polite">
+      <div class="aura-cores" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="aura-centro" aria-hidden="true">
+        <span class="aura-halo"></span>
+        <svg class="aura-dente" viewBox="0 0 24 24"><path d="M7.5 2.5c-3 0-4.8 2.4-4.4 5.8.3 2.6 1.4 4.3 2 6.6.6 2.4.6 7 2.6 7 1.8 0 1.6-4.7 3.1-6.1.7-.6 1.7-.6 2.4 0 1.5 1.4 1.3 6.1 3.1 6.1 2 0 2-4.6 2.6-7 .6-2.3 1.7-4 2-6.6.4-3.4-1.4-5.8-4.4-5.8-1.9 0-2.9 1-4.5 1s-2.6-1-4.5-1z"/></svg>
+      </div>
+      <p class="aura-msg">Carregando o DentFlow…</p>
+      <span class="aura-marca" aria-hidden="true">DentFlow</span>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
