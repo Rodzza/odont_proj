@@ -30,10 +30,12 @@ export const dataCurta = (iso: string): string => {
 };
 
 /** Link do WhatsApp lembrando uma parcela em aberto. */
-export function linkCobranca(nome: string, tel: string | null, valor: number, vencimento: string, clinica: string): string | null {
+export function linkCobranca(nome: string, tel: string | null, valor: number, vencimento: string, clinica: string, atrasada = true): string | null {
   const d = (tel ?? '').replace(/\D/g, '');
   if (d.length < 10) return null;
   const numero = d.startsWith('55') && d.length >= 12 ? d : `55${d}`;
-  const texto = `Olá, ${nome.split(' ')[0]}! Aqui é do ${clinica}. Passando para lembrar da parcela de ${reais(valor)} com vencimento em ${dataCurta(vencimento)}. Qualquer dúvida, estamos à disposição.`;
+  const texto = atrasada
+    ? `Olá, ${nome.split(' ')[0]}! Aqui é do ${clinica}. Passando para lembrar da parcela de ${reais(valor)} com vencimento em ${dataCurta(vencimento)}. Qualquer dúvida, estamos à disposição.`
+    : `Olá, ${nome.split(' ')[0]}! Aqui é do ${clinica}. Só um lembrete: a parcela de ${reais(valor)} vence em ${dataCurta(vencimento)}. Qualquer dúvida, estamos à disposição.`;
   return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
 }
