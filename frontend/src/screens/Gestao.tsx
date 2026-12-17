@@ -13,6 +13,7 @@ import {
 import { dataCurta, lerReais, paraCampo, reais } from '../lib/dinheiro';
 import { isoDia } from '../lib/formato';
 import { lerQtd } from '../lib/gestao';
+import { AVISO_SEM_PERMISSAO } from '../lib/permissoes';
 import { FormaPagamento } from './Orcamentos';
 import './gestao.css';
 
@@ -65,7 +66,7 @@ function Erro({ texto }: { texto: string }) {
 
 // ---------- Painel do mês ----------
 
-export function PainelDoMes({ mes, onMes, onIrPara }: { mes: Date; onMes: (d: Date) => void; onIrPara: (aba: 'materiais' | 'despesas') => void }) {
+export function PainelDoMes({ mes, onMes, onIrPara, pode = true }: { mes: Date; onMes: (d: Date) => void; onIrPara: (aba: 'materiais' | 'despesas') => void; pode?: boolean }) {
   const [p, setP] = useState<PainelMes | null>(null);
   const [margem, setMargem] = useState('30');
   const [atend, setAtend] = useState('');
@@ -190,11 +191,13 @@ export function PainelDoMes({ mes, onMes, onIrPara }: { mes: Date; onMes: (d: Da
                     {c.pago_em ? (
                       <>
                         <span className="ok pequeno">Pago</span>{' '}
-                        <button type="button" className="link pequeno" onClick={() => void estornar(c)}>
-                          Estornar
-                        </button>
+                        {pode && (
+                          <button type="button" className="link pequeno" onClick={() => void estornar(c)}>
+                            Estornar
+                          </button>
+                        )}
                       </>
-                    ) : c.valor > 0 && c.status !== 'agendada' ? (
+                    ) : pode && c.valor > 0 && c.status !== 'agendada' ? (
                       <button type="button" className="botao pequeno-botao" onClick={() => setRecebendo(c)}>
                         Receber
                       </button>
@@ -360,7 +363,7 @@ const vazia = (mes: Date): { descricao: string; categoria: CategoriaDespesa; val
   return { descricao: '', categoria: 'outros', valor: '', data: isoDia(mesmoMes ? hoje : mes), recorrente: false };
 };
 
-export function Despesas({ mes, onMes }: { mes: Date; onMes: (d: Date) => void }) {
+export function Despesas({ mes, onMes, pode = true }: { mes: Date; onMes: (d: Date) => void; pode?: boolean }) {
   const [lista, setLista] = useState<Despesa[] | null>(null);
   const [form, setForm] = useState(() => vazia(mes));
   const [erro, setErro] = useState('');
@@ -406,6 +409,9 @@ export function Despesas({ mes, onMes }: { mes: Date; onMes: (d: Date) => void }
   return (
     <div className="gestao">
       <MesNav mes={mes} onMudar={onMes} />
+      {!pode && <p className="aviso pequeno">{AVISO_SEM_PERMISSAO}</p>}
+      {/* Sem autorização do dentista: tudo fica só para ver (o servidor também recusa). */}
+      <fieldset className="sem-moldura" disabled={!pode}>
       <form className="gestao-form" onSubmit={salvar}>
         <label className="campo gestao-form-largo">
           <span>Despesa</span>
@@ -464,13 +470,14 @@ export function Despesas({ mes, onMes }: { mes: Date; onMes: (d: Date) => void }
           </p>
         </>
       )}
+      </fieldset>
     </div>
   );
 }
 
 // ---------- Materiais e ficha técnica ----------
 
-export function Materiais() {
+export function Materiais({ pode = true }: { pode?: boolean }) {
   const [lista, setLista] = useState<Material[] | null>(null);
   const [erro, setErro] = useState('');
   const [novo, setNovo] = useState({ nome: '', unidade: 'un', custo: '', estoque: '', minimo: '' });
@@ -536,7 +543,9 @@ export function Materiais() {
       <p className="muted pequeno">
         Custo por unidade de uso (ex.: grama de resina, tubete de anestésico). O estoque baixa quando você atualiza a quantidade ou soma numa compra.
       </p>
+      {!pode && <p className="aviso pequeno">{AVISO_SEM_PERMISSAO}</p>}
       <Erro texto={erro} />
+      <fieldset className="sem-moldura" disabled={!pode}>
       {lista && lista.length > 0 && (
         <div className="gestao-tabela-rolagem">
           <table className="gestao-tabela">
@@ -620,6 +629,7 @@ export function Materiais() {
       </form>
 
       {lista && lista.length > 0 && <FichaTecnica materiais={lista.filter((m) => m.ativo)} />}
+      </fieldset>
 
       {comprando && (
         <Comprar

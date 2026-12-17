@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..db import get_db
+from ..lgpd import exige_edicao_financeira
 from ..planos import exige_recurso
 from ..deps import auditar, usuario_atual
 from ..models import Consulta, ItemOrcamento, Orcamento, Parcela, Procedimento, StatusConsulta, Usuario
@@ -30,6 +31,23 @@ router = APIRouter(tags=["gestao"])
 # Valor/recebimento da consulta é contas a receber, que todo plano tem.
 PAINEL = exige_recurso("painel_financeiro")
 MATERIAIS = exige_recurso("materiais")
+
+
+def _gravar(recurso):
+    """Gravar: o plano libera E o perfil pode alterar valores (secretária só com autorização do dentista)."""
+    checa_plano = exige_recurso(recurso) if recurso else None
+
+    def _checa(u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)) -> Usuario:
+        if checa_plano:
+            checa_plano(u, db)
+        return u
+
+    return _checa
+
+
+PAINEL_GRAVAR = _gravar("painel_financeiro")
+MATERIAIS_GRAVAR = _gravar("materiais")
+VALOR_GRAVAR = _gravar(None)
 
 MAX_VALOR = 1_000_000_00  # R$ 1 milhão
 
@@ -297,7 +315,7 @@ def _despesa(db: Session, u: Usuario, despesa_id: int) -> Despesa:
 
 
 @router.post("/despesas", response_model=DespesaOut, status_code=201)
-def criar_despesa(dados: DespesaIn, request: Request, u: Usuario = Depends(PAINEL), db: Session = Depends(get_db)):
+def criar_despesa(dados: DespesaIn, request: Request, u: Usuario = Depends(PAINEL_GRAVAR), db: Session = Depends(get_db)):
     d = Despesa(clinica_id=u.clinica_id, **dados.model_dump())
     db.add(d)
     db.flush()
@@ -308,7 +326,7 @@ def criar_despesa(dados: DespesaIn, request: Request, u: Usuario = Depends(PAINE
 
 
 @router.put("/despesas/{despesa_id}", response_model=DespesaOut)
-def editar_despesa(despesa_id: int, dados: DespesaIn, request: Request, u: Usuario = Depends(PAINEL), db: Session = Depends(get_db)):
+def editar_despesa(despesa_id: int, dados: DespesaIn, request: Request, u: Usuario = Depends(PAINEL_GRAVAR), db: Session = Depends(get_db)):
     d = _despesa(db, u, despesa_id)
     for k, v in dados.model_dump().items():
         setattr(d, k, v)
@@ -319,7 +337,7 @@ def editar_despesa(despesa_id: int, dados: DespesaIn, request: Request, u: Usuar
 
 
 @router.post("/despesas/{despesa_id}/excluir", status_code=204)
-def excluir_despesa(despesa_id: int, request: Request, mes: str | None = None, u: Usuario = Depends(PAINEL), db: Session = Depends(get_db)):
+def excluir_despesa(despesa_id: int, request: Request, mes: str | None = None, u: Usuario = Depends(PAINEL_GRAVAR), db: Session = Depends(get_db)):
     """Avulsa: apaga. Recorrente: para de contar a partir do mês informado (os meses anteriores ficam como estavam)."""
     d = _despesa(db, u, despesa_id)
     ini = _mes(mes)
@@ -350,7 +368,7 @@ def listar_materiais(u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_
 
 
 @router.post("/materiais", response_model=MaterialOut, status_code=201)
-def criar_material(dados: MaterialIn, u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
+def criar_material(dados: MaterialIn, u: Usuario = Depends(MATERIAIS_GRAVAR), db: Session = Depends(get_db)):
     m = Material(clinica_id=u.clinica_id, **dados.model_dump())
     db.add(m)
     db.commit()
@@ -359,7 +377,7 @@ def criar_material(dados: MaterialIn, u: Usuario = Depends(MATERIAIS), db: Sessi
 
 
 @router.put("/materiais/{material_id}", response_model=MaterialOut)
-def editar_material(material_id: int, dados: MaterialIn, u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
+def editar_material(material_id: int, dados: MaterialIn, u: Usuario = Depends(MATERIAIS_GRAVAR), db: Session = Depends(get_db)):
     m = _material(db, u, material_id)
     for k, v in dados.model_dump().items():
         setattr(m, k, v)
@@ -369,7 +387,7 @@ def editar_material(material_id: int, dados: MaterialIn, u: Usuario = Depends(MA
 
 
 @router.post("/materiais/{material_id}/compra", response_model=MaterialOut)
-def comprar_material(material_id: int, dados: Compra, request: Request, u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
+def comprar_material(material_id: int, dados: Compra, request: Request, u: Usuario = Depends(MATERIAIS_GRAVAR), db: Session = Depends(get_db)):
     m = _material(db, u, material_id)
     m.estoque = round(m.estoque + dados.quantidade, 3)
     if dados.valor_total:
@@ -405,7 +423,7 @@ def ficha_tecnica(proc_id: int, u: Usuario = Depends(MATERIAIS), db: Session = D
 
 
 @router.put("/procedimentos/{proc_id}/materiais", response_model=list[FichaItemOut])
-def salvar_ficha(proc_id: int, itens: list[FichaItem], u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
+def salvar_ficha(proc_id: int, itens: list[FichaItem], u: Usuario = Depends(MATERIAIS_GRAVAR), db: Session = Depends(get_db)):
     """Substitui a lista de materiais que o procedimento gasta."""
     _procedimento(db, u, proc_id)
     if len({i.material_id for i in itens}) != len(itens):
@@ -436,7 +454,7 @@ def ver_valor(consulta_id: int, u: Usuario = Depends(usuario_atual), db: Session
 
 
 @router.put("/consultas/{consulta_id}/valor", response_model=ValorConsultaOut)
-def definir_valor(consulta_id: int, dados: ValorConsultaIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def definir_valor(consulta_id: int, dados: ValorConsultaIn, request: Request, u: Usuario = Depends(VALOR_GRAVAR), db: Session = Depends(get_db)):
     c = _consulta(db, u, consulta_id)
     if dados.procedimento_id:
         _procedimento(db, u, dados.procedimento_id)
@@ -453,7 +471,7 @@ def definir_valor(consulta_id: int, dados: ValorConsultaIn, request: Request, u:
 
 
 @router.post("/consultas/{consulta_id}/valor/limpar", response_model=ValorConsultaOut)
-def limpar_valor(consulta_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def limpar_valor(consulta_id: int, request: Request, u: Usuario = Depends(VALOR_GRAVAR), db: Session = Depends(get_db)):
     """Volta a usar a tabela de preços (apaga o valor definido à mão). Consulta paga: estorne antes."""
     c = _consulta(db, u, consulta_id)
     cv = db.get(ConsultaValor, c.id)
@@ -467,7 +485,7 @@ def limpar_valor(consulta_id: int, request: Request, u: Usuario = Depends(usuari
 
 
 @router.post("/consultas/{consulta_id}/receber", response_model=ValorConsultaOut)
-def receber_consulta(consulta_id: int, dados: RecebimentoConsulta, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def receber_consulta(consulta_id: int, dados: RecebimentoConsulta, request: Request, u: Usuario = Depends(VALOR_GRAVAR), db: Session = Depends(get_db)):
     c = _consulta(db, u, consulta_id)
     if c.status in (StatusConsulta.cancelada, StatusConsulta.faltou):
         raise HTTPException(status.HTTP_409_CONFLICT, "Consulta cancelada ou com falta não tem o que receber.")
@@ -489,7 +507,7 @@ def receber_consulta(consulta_id: int, dados: RecebimentoConsulta, request: Requ
 
 
 @router.post("/consultas/{consulta_id}/estornar", response_model=ValorConsultaOut)
-def estornar_consulta(consulta_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def estornar_consulta(consulta_id: int, request: Request, u: Usuario = Depends(VALOR_GRAVAR), db: Session = Depends(get_db)):
     c = _consulta(db, u, consulta_id)
     cv = db.get(ConsultaValor, c.id)
     if not cv or not cv.pago_em:

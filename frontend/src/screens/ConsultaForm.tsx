@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Consulta, type ConsultaIn, type PacienteResumo, type Procedimento, type ValorConsulta } from '../lib/api';
+import { usePermissaoFinanceiro } from '../lib/permissoes';
 import { lerReais, paraCampo, reais } from '../lib/dinheiro';
 import { procDaTabela } from '../lib/gestao';
 import { telefone } from '../lib/formato';
@@ -30,6 +31,7 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
   const [procs, setProcs] = useState<Procedimento[]>([]);
   const [valorAtual, setValorAtual] = useState<ValorConsulta | null>(null);
   const [valor, setValor] = useState('');
+  const podeValor = usePermissaoFinanceiro().pode; // secretária sem autorização: marca a consulta, não mexe no valor
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   // Consulta já criada nesta tela: se o valor falhar, tentar de novo não cria outra consulta.
@@ -93,7 +95,7 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
       const definido = valorAtual?.origem === 'definido';
       const procMudou = definido && (daTabela?.id ?? null) !== valorAtual?.procedimento_id;
       const mudou = valorDigitado !== null && (!definido || valorAtual.valor !== valorDigitado || procMudou);
-      if (!valorAtual?.pago_em) {
+      if (podeValor && !valorAtual?.pago_em) {
         if (mudou) {
           await api(`/consultas/${salva.id}/valor`, { method: 'PUT', body: { valor: valorDigitado, procedimento_id: daTabela?.id ?? null } });
         } else if (valorDigitado === null && definido) {
@@ -185,11 +187,11 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
           <input
             inputMode="decimal"
             value={valor}
-            disabled={!!valorAtual?.pago_em}
+            disabled={!!valorAtual?.pago_em || !podeValor}
             placeholder={daTabela?.valor ? paraCampo(daTabela.valor) : '0,00'}
             onChange={(e) => setValor(e.target.value)}
           />
-          <small className="muted">{dicaValor}</small>
+          <small className="muted">{podeValor ? dicaValor : 'Alterar o valor precisa de autorização do dentista.'}</small>
         </label>
 
         <label className="campo">

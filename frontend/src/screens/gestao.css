@@ -58,3 +58,4 @@
   .gestao-ficha .gestao-lista li { grid-template-columns: 1fr 80px auto; }
   .gestao-controles .campo { width: calc(50% - 6px); }
 }
+.sem-moldura { border: 0; padding: 0; margin: 0; min-width: 0; }
