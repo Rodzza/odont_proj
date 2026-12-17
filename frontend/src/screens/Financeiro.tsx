@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, type ContaReceber, type Procedimento, type ResumoFinanceiro } from '../lib/api';
 import { FORMAS, dataCurta, lerReais, linkCobranca, paraCampo, reais } from '../lib/dinheiro';
 import { isoDia } from '../lib/formato';
+import { AVISO_SEM_PERMISSAO, usePermissaoFinanceiro } from '../lib/permissoes';
 import { Receber } from './Orcamentos';
 
 const MESES = (d: Date) => d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -13,6 +14,7 @@ export function Financeiro({ clinica }: { clinica: string }) {
   const [aba, setAba] = useState<'receber' | 'precos'>('receber');
   const [pagando, setPagando] = useState<ContaReceber | null>(null);
   const [erro, setErro] = useState('');
+  const permissao = usePermissaoFinanceiro();
 
   const de = isoDia(mes);
   const ate = isoDia(new Date(mes.getFullYear(), mes.getMonth() + 1, 0));
@@ -68,6 +70,20 @@ export function Financeiro({ clinica }: { clinica: string }) {
         </section>
       </div>
 
+      {permissao.secretaria && !permissao.pode && <p className="aviso pequeno">{AVISO_SEM_PERMISSAO}</p>}
+      {!permissao.secretaria && permissao.liberado !== null && (
+        <label className="permissao-secretaria">
+          <input
+            type="checkbox"
+            checked={permissao.liberado}
+            onChange={(e) => void permissao.alterar(e.target.checked).catch((err: Error) => setErro(err.message))}
+          />
+          <span>
+            Secretária pode alterar valores <small className="muted">(receber, estornar, preços e orçamentos). Ver e lembrar o paciente ela sempre pode.</small>
+          </span>
+        </label>
+      )}
+
       <div className="abas" role="tablist" aria-label="Financeiro">
         <button type="button" role="tab" className="aba" aria-selected={aba === 'receber'} onClick={() => setAba('receber')}>
           Contas a receber
@@ -86,11 +102,11 @@ export function Financeiro({ clinica }: { clinica: string }) {
       {aba === 'receber' && res && (
         <>
           {res.contas.length === 0 && <p className="muted">Nenhuma parcela em aberto. Os orçamentos aprovados na ficha do paciente aparecem aqui.</p>}
-          {atrasadas.length > 0 && <Lista titulo="Atrasadas" contas={atrasadas} clinica={clinica} atrasada onReceber={setPagando} />}
-          {proximas.length > 0 && <Lista titulo="Próximos vencimentos" contas={proximas} clinica={clinica} onReceber={setPagando} />}
+          {atrasadas.length > 0 && <Lista titulo="Atrasadas" contas={atrasadas} clinica={clinica} atrasada onReceber={permissao.pode ? setPagando : undefined} />}
+          {proximas.length > 0 && <Lista titulo="Próximos vencimentos" contas={proximas} clinica={clinica} onReceber={permissao.pode ? setPagando : undefined} />}
         </>
       )}
-      {aba === 'precos' && <TabelaPrecos />}
+      {aba === 'precos' && <TabelaPrecos pode={permissao.pode} />}
 
       {pagando && (
         <Receber
@@ -107,13 +123,14 @@ export function Financeiro({ clinica }: { clinica: string }) {
   );
 }
 
-function Lista({ titulo, contas, clinica, atrasada, onReceber }: { titulo: string; contas: ContaReceber[]; clinica: string; atrasada?: boolean; onReceber: (c: ContaReceber) => void }) {
+/** `onReceber` ausente = quem está vendo não pode alterar valores (o lembrete no WhatsApp continua). */
+function Lista({ titulo, contas, clinica, atrasada, onReceber }: { titulo: string; contas: ContaReceber[]; clinica: string; atrasada?: boolean; onReceber?: (c: ContaReceber) => void }) {
   return (
     <>
       <h3 className="secao">{titulo}</h3>
       <ul className={`contas ${atrasada ? 'contas--atrasadas' : ''}`}>
         {contas.map((c) => {
-          const zap = atrasada ? linkCobranca(c.paciente_nome, c.paciente_telefone, c.valor, c.vencimento, clinica) : null;
+          const zap = linkCobranca(c.paciente_nome, c.paciente_telefone, c.valor, c.vencimento, clinica, !!atrasada);
           return (
             <li key={c.id}>
               <span className="conta-data">{dataCurta(c.vencimento)}</span>
@@ -130,9 +147,11 @@ function Lista({ titulo, contas, clinica, atrasada, onReceber }: { titulo: strin
                     Lembrar no WhatsApp
                   </a>
                 )}
-                <button type="button" className="botao pequeno-botao" onClick={() => onReceber(c)}>
-                  Receber
-                </button>
+                {onReceber && (
+                  <button type="button" className="botao pequeno-botao" onClick={() => onReceber(c)}>
+                    Receber
+                  </button>
+                )}
               </span>
             </li>
           );
@@ -142,7 +161,7 @@ function Lista({ titulo, contas, clinica, atrasada, onReceber }: { titulo: strin
   );
 }
 
-function TabelaPrecos() {
+function TabelaPrecos({ pode }: { pode: boolean }) {
   const [procs, setProcs] = useState<Procedimento[] | null>(null);
   const [novo, setNovo] = useState('');
   const [erro, setErro] = useState('');
@@ -196,28 +215,32 @@ function TabelaPrecos() {
               <input
                 key={`${p.id}-${p.valor}`}
                 inputMode="decimal"
+                readOnly={!pode}
                 defaultValue={p.valor ? paraCampo(p.valor) : ''}
                 placeholder="definir"
                 onBlur={(e) => {
+                  if (!pode) return;
                   const v = lerReais(e.target.value || '0');
                   if (v === null) setErro(`Preço inválido em ${p.nome}.`);
                   else if (v !== p.valor) void salvar(p, { valor: v });
                 }}
               />
             </label>
-            <button type="button" className="link pequeno" onClick={() => void salvar(p, { ativo: !p.ativo })}>
-              {p.ativo ? 'Ocultar' : 'Usar de novo'}
-            </button>
+            {pode && (
+              <button type="button" className="link pequeno" onClick={() => void salvar(p, { ativo: !p.ativo })}>
+                {p.ativo ? 'Ocultar' : 'Usar de novo'}
+              </button>
+            )}
             {salvo === p.id && <span className="ok pequeno" aria-live="polite">Salvo</span>}
           </li>
         ))}
       </ul>
-      <div className="precos-novo">
+      {pode && <div className="precos-novo">
         <input aria-label="Novo procedimento" value={novo} maxLength={120} placeholder="Novo procedimento, ex.: Facetas" onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void criar()} />
         <button type="button" className="botao secundario" onClick={() => void criar()}>
           Adicionar
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

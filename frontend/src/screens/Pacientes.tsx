@@ -3,6 +3,7 @@ import { api, type Consulta, type Paciente, type PacienteIn, type PacienteResumo
 import { STATUS, cpf, hora, idade, isoDia, somaDias, telefone } from '../lib/formato';
 import { Anamnese, type AnamneseDados } from './Anamnese';
 import { Anexos } from './Anexos';
+import { AssistenteIA } from './AssistenteIA';
 import { ConsultaForm } from './ConsultaForm';
 import { Odontograma } from './Odontograma';
 import { Orcamentos } from './Orcamentos';
@@ -13,7 +14,7 @@ import { Termos } from './Termos';
 import { Tratamentos } from './Tratamentos';
 import { useRolagemHorizontal } from '../lib/useRolagemHorizontal';
 
-type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'ortodontia' | 'orcamentos' | 'tratamentos' | 'termos' | 'anexos';
+type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'ortodontia' | 'orcamentos' | 'tratamentos' | 'termos' | 'anexos' | 'ia';
 // Abas com `modulo` só aparecem se a clínica tiver a especialidade liberada (módulo ligado + plano Clínica).
 const ABAS: { id: AbaFicha; rotulo: string; modulo?: string }[] = [
   { id: 'dados', rotulo: 'Dados' },
@@ -25,18 +26,20 @@ const ABAS: { id: AbaFicha; rotulo: string; modulo?: string }[] = [
   { id: 'tratamentos', rotulo: 'Tratamentos' },
   { id: 'termos', rotulo: 'Termos (TCLE)' },
   { id: 'anexos', rotulo: 'Anexos' },
+  { id: 'ia', rotulo: 'Assistente IA' },
 ];
 /** Abas que a secretária vê: o prontuário clínico (dado de saúde) é só do dentista, e o servidor também bloqueia. */
 const ABAS_SECRETARIA: AbaFicha[] = ['dados', 'orcamentos'];
 
 type Tela = { tipo: 'lista' } | { tipo: 'novo' } | { tipo: 'ficha'; id: number } | { tipo: 'editar'; paciente: Paciente };
 
-export function Pacientes({ secretaria = false }: { secretaria?: boolean }) {
+/** `ia`: o plano tem IA (Clínica/Fundador); sem isso a aba Assistente IA e o "Ler com IA" somem. */
+export function Pacientes({ secretaria = false, ia = false }: { secretaria?: boolean; ia?: boolean }) {
   const [tela, setTela] = useState<Tela>({ tipo: 'lista' });
   if (tela.tipo === 'novo') return <PacienteForm onCancelar={() => setTela({ tipo: 'lista' })} onSalvo={(p) => setTela({ tipo: 'ficha', id: p.id })} />;
   if (tela.tipo === 'editar')
     return <PacienteForm paciente={tela.paciente} onCancelar={() => setTela({ tipo: 'ficha', id: tela.paciente.id })} onSalvo={(p) => setTela({ tipo: 'ficha', id: p.id })} />;
-  if (tela.tipo === 'ficha') return <Ficha id={tela.id} secretaria={secretaria} onVoltar={() => setTela({ tipo: 'lista' })} onEditar={(p) => setTela({ tipo: 'editar', paciente: p })} />;
+  if (tela.tipo === 'ficha') return <Ficha id={tela.id} secretaria={secretaria} ia={ia} onVoltar={() => setTela({ tipo: 'lista' })} onEditar={(p) => setTela({ tipo: 'editar', paciente: p })} />;
   return <Lista onNovo={() => setTela({ tipo: 'novo' })} onAbrir={(id) => setTela({ tipo: 'ficha', id })} />;
 }
 
@@ -123,7 +126,7 @@ function Lista({ onNovo, onAbrir }: { onNovo: () => void; onAbrir: (id: number) 
   );
 }
 
-function Ficha({ id, secretaria, onVoltar, onEditar }: { id: number; secretaria: boolean; onVoltar: () => void; onEditar: (p: Paciente) => void }) {
+function Ficha({ id, secretaria, ia, onVoltar, onEditar }: { id: number; secretaria: boolean; ia: boolean; onVoltar: () => void; onEditar: (p: Paciente) => void }) {
   const [p, setP] = useState<Paciente | null>(null);
   const [consultas, setConsultas] = useState<Consulta[]>([]);
   const [erro, setErro] = useState('');
@@ -211,7 +214,7 @@ function Ficha({ id, secretaria, onVoltar, onEditar }: { id: number; secretaria:
       )}
 
       <div className="abas" role="tablist" aria-label="Prontuário" ref={abasRef}>
-        {ABAS.filter((a) => (!secretaria || ABAS_SECRETARIA.includes(a.id)) && (!a.modulo || modulos.includes(a.modulo))).map((a) => (
+        {ABAS.filter((a) => (!secretaria || ABAS_SECRETARIA.includes(a.id)) && (!a.modulo || modulos.includes(a.modulo)) && (ia || a.id !== 'ia')).map((a) => (
           <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} className="aba" onClick={() => setAba(a.id)}>
             {a.rotulo}
           </button>
@@ -225,7 +228,8 @@ function Ficha({ id, secretaria, onVoltar, onEditar }: { id: number; secretaria:
       {aba === 'orcamentos' && <Orcamentos pacienteId={p.id} />}
       {aba === 'tratamentos' && <Tratamentos pacienteId={p.id} />}
       {aba === 'termos' && <Termos pacienteId={p.id} />}
-      {aba === 'anexos' && <Anexos pacienteId={p.id} />}
+      {aba === 'anexos' && <Anexos pacienteId={p.id} ia={ia} />}
+      {aba === 'ia' && ia && <AssistenteIA pacienteId={p.id} />}
 
       {aba === 'dados' && (
       <>
