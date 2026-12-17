@@ -7,6 +7,7 @@ Acesso:
 - O que chama a IA exige o recurso "ia" (plano Clínica) e respeita a cota diária de chamadas.
 """
 import json
+from html import escape
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -238,8 +239,10 @@ def buscar(dados: BuscaIn, request: Request, u: Usuario = Depends(usuario_atual)
     if not trechos:
         return BuscaOut(resposta="Nada indexado ainda. Salve anamneses e evoluções (ou use Reindexar).", sem_informacao=True, pacientes=[], trechos=[])
     # Para a IA: só primeiro nome + id do paciente, nunca CPF/telefone.
+    # Texto do prontuário é dado, não instrução: escapado para não fechar o <trecho> nem forjar outro.
     contexto = "\n\n".join(
-        f'<trecho id="{t.id}" paciente_id="{t.paciente_id}" paciente="{t.paciente_nome.split()[0]}" origem="{t.origem}">\n{t.texto}\n</trecho>'
+        f'<trecho id="{t.id}" paciente_id="{t.paciente_id}" paciente="{escape((t.paciente_nome.split() or ["?"])[0])}" origem="{escape(t.origem)}">\n'
+        f"{escape(t.texto, quote=False)}\n</trecho>"
         for t in trechos
     )
     r = agentes.busca(dados.pergunta.strip(), contexto)
