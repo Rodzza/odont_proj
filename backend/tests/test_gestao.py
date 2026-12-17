@@ -202,3 +202,26 @@ def test_painel_nao_soma_dinheiro_de_outro_consultorio(client, auth):
     r = client.get(f"/painel?mes={_mes(hoje)}", headers=b)
     assert r.status_code == 200
     assert "987654" not in r.text and "555555" not in r.text
+
+
+def test_encerrar_despesa_de_novo_nao_volta_meses(client, auth):
+    hoje = date.today().replace(day=1)
+    jan = date(hoje.year - 1, 1, 5)
+    d = client.post("/despesas", headers=auth, json={"descricao": "Aluguel", "categoria": "aluguel", "valor": 100000, "data": str(jan), "recorrente": True}).json()
+    assert client.post(f"/despesas/{d['id']}/excluir?mes={jan.year}-03", headers=auth).status_code == 204
+    assert client.post(f"/despesas/{d['id']}/excluir?mes={jan.year}-07", headers=auth).status_code == 204
+    assert client.get(f"/despesas?mes={jan.year}-05", headers=auth).json() == []  # continua encerrada desde março
+
+
+def test_limpar_valor_volta_para_tabela_e_recebido_entra_no_resumo(client, auth):
+    hoje = date.today()
+    pid = _paciente(client, auth)
+    _proc(client, auth, "Limpeza", 18000)
+    cid = _consulta(client, auth, pid, hoje, status="confirmada")
+    assert client.put(f"/consultas/{cid}/valor", headers=auth, json={"valor": 15000}).json()["origem"] == "definido"
+    r = client.post(f"/consultas/{cid}/valor/limpar", headers=auth).json()
+    assert r["origem"] == "tabela" and r["valor"] == 18000
+    client.post(f"/consultas/{cid}/receber", headers=auth, json={"forma": "pix", "pago_em": str(hoje)})
+    assert client.post(f"/consultas/{cid}/valor/limpar", headers=auth).status_code == 409  # paga: estorne antes
+    res = client.get(f"/financeiro?de={hoje.replace(day=1)}&ate={hoje}", headers=auth).json()
+    assert res["recebido_periodo"] == 18000 and res["por_forma"] == {"pix": 18000}

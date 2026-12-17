@@ -32,6 +32,8 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
   const [valor, setValor] = useState('');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
+  // Consulta já criada nesta tela: se o valor falhar, tentar de novo não cria outra consulta.
+  const [criada, setCriada] = useState<Consulta | null>(null);
 
   useEffect(() => {
     void api<Procedimento[]>('/procedimentos')
@@ -85,10 +87,18 @@ export function ConsultaForm({ consulta, inicio, pacienteFixo, onFechar, onSalvo
       observacoes: observacoes.trim() || null,
     };
     try {
-      const salva = await api<Consulta>(consulta ? `/consultas/${consulta.id}` : '/consultas', { method: consulta ? 'PUT' : 'POST', body: corpo });
-      const mudou = valorDigitado !== null && !(valorAtual?.origem === 'definido' && valorAtual.valor === valorDigitado);
-      if (mudou && !valorAtual?.pago_em) {
-        await api(`/consultas/${salva.id}/valor`, { method: 'PUT', body: { valor: valorDigitado, procedimento_id: daTabela?.id ?? null } });
+      const existente = consulta ?? criada;
+      const salva = await api<Consulta>(existente ? `/consultas/${existente.id}` : '/consultas', { method: existente ? 'PUT' : 'POST', body: corpo });
+      if (!existente) setCriada(salva);
+      const definido = valorAtual?.origem === 'definido';
+      const procMudou = definido && (daTabela?.id ?? null) !== valorAtual?.procedimento_id;
+      const mudou = valorDigitado !== null && (!definido || valorAtual.valor !== valorDigitado || procMudou);
+      if (!valorAtual?.pago_em) {
+        if (mudou) {
+          await api(`/consultas/${salva.id}/valor`, { method: 'PUT', body: { valor: valorDigitado, procedimento_id: daTabela?.id ?? null } });
+        } else if (valorDigitado === null && definido) {
+          await api(`/consultas/${salva.id}/valor/limpar`, { method: 'POST' }); // campo vazio = volta para a tabela
+        }
       }
       onSalvo(salva);
     } catch (err) {

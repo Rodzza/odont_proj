@@ -324,7 +324,9 @@ def excluir_despesa(despesa_id: int, request: Request, mes: str | None = None, u
     d = _despesa(db, u, despesa_id)
     ini = _mes(mes)
     if d.recorrente and d.data < ini:
-        d.encerrada_em = ini - timedelta(days=1)
+        # Só antecipa o fim: encerrar de novo num mês depois não traz de volta meses já encerrados.
+        fim = ini - timedelta(days=1)
+        d.encerrada_em = min(d.encerrada_em, fim) if d.encerrada_em else fim
         auditar(db, u, "encerrar", "despesa", d.id, request)
     else:
         auditar(db, u, "excluir", "despesa", d.id, request)
@@ -447,6 +449,20 @@ def definir_valor(consulta_id: int, dados: ValorConsultaIn, request: Request, u:
     cv.procedimento_id, cv.valor = dados.procedimento_id, dados.valor
     auditar(db, u, "valor", "consulta", c.id, request)
     db.commit()
+    return _valor_out(db, u, c)
+
+
+@router.post("/consultas/{consulta_id}/valor/limpar", response_model=ValorConsultaOut)
+def limpar_valor(consulta_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    """Volta a usar a tabela de preços (apaga o valor definido à mão). Consulta paga: estorne antes."""
+    c = _consulta(db, u, consulta_id)
+    cv = db.get(ConsultaValor, c.id)
+    if cv and cv.pago_em:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esta consulta já foi paga. Estorne o pagamento antes de mudar o valor.")
+    if cv:
+        db.delete(cv)
+        auditar(db, u, "valor", "consulta", c.id, request)
+        db.commit()
     return _valor_out(db, u, c)
 
 

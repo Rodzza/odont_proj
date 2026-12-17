@@ -107,6 +107,7 @@ CORPOS = {
     "/materiais/{material_id}": {"nome": "Invasor", "custo": 1},
     "/materiais/{material_id}/compra": {"quantidade": 1, "data": date.today().isoformat()},
     "/consultas/{consulta_id}/valor": {"valor": 1},
+    "/consultas/{consulta_id}/valor/limpar": {},
     "/consultas/{consulta_id}/receber": {"forma": "pix", "pago_em": date.today().isoformat()},
 }
 

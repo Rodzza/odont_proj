@@ -12,6 +12,7 @@ import {
 } from '../lib/api';
 import { dataCurta, lerReais, paraCampo, reais } from '../lib/dinheiro';
 import { isoDia } from '../lib/formato';
+import { lerQtd } from '../lib/gestao';
 import { FormaPagamento } from './Orcamentos';
 import './gestao.css';
 
@@ -38,10 +39,6 @@ const ORIGEM: Record<string, string> = {
 const chaveMes = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const nomeMes = (d: Date) => d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 const qtd = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
-const lerQtd = (t: string): number | null => {
-  const n = Number(t.replace(/\./g, '').replace(',', '.'));
-  return t.trim() && Number.isFinite(n) && n >= 0 ? n : null;
-};
 
 export function MesNav({ mes, onMudar }: { mes: Date; onMudar: (d: Date) => void }) {
   const muda = (n: number) => onMudar(new Date(mes.getFullYear(), mes.getMonth() + n, 1));
@@ -74,7 +71,6 @@ export function PainelDoMes({ mes, onMes, onIrPara }: { mes: Date; onMes: (d: Da
   const [atend, setAtend] = useState('');
   const [erro, setErro] = useState('');
   const [recebendo, setRecebendo] = useState<ConsultaPainel | null>(null);
-
   const chave = chaveMes(mes);
   const carregar = useCallback(() => {
     const m = Math.min(90, Math.max(0, Number(margem) || 0));
@@ -87,6 +83,16 @@ export function PainelDoMes({ mes, onMes, onIrPara }: { mes: Date; onMes: (d: Da
       .catch((e: Error) => setErro(e.message));
   }, [chave, margem, atend]);
   useEffect(carregar, [carregar]);
+  const estornar = async (c: ConsultaPainel) => {
+    if (!window.confirm(`Estornar o pagamento de ${c.paciente_nome}? A consulta volta para "a receber".`)) return;
+    try {
+      await api(`/consultas/${c.id}/estornar`, { method: 'POST' });
+      carregar();
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  };
+
 
   const total = p ? Math.max(p.previsao + p.pode_entrar, 1) : 1;
   const aReceber = p ? p.a_receber_parcelas + p.a_receber_consultas : 0;
@@ -182,7 +188,12 @@ export function PainelDoMes({ mes, onMes, onIrPara }: { mes: Date; onMes: (d: Da
                   </span>
                   <span className="conta-acoes">
                     {c.pago_em ? (
-                      <span className="ok pequeno">Pago</span>
+                      <>
+                        <span className="ok pequeno">Pago</span>{' '}
+                        <button type="button" className="link pequeno" onClick={() => void estornar(c)}>
+                          Estornar
+                        </button>
+                      </>
                     ) : c.valor > 0 && c.status !== 'agendada' ? (
                       <button type="button" className="botao pequeno-botao" onClick={() => setRecebendo(c)}>
                         Receber
