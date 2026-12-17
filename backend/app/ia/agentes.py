@@ -50,13 +50,13 @@ class LeituraAnexo(BaseModel):
     tipo_documento: str = Field(description="Ex.: radiografia panorâmica, periapical, laudo, receita, foto intraoral")
     resumo: str = Field(description="Resumo objetivo em 2 a 4 frases")
     achados: list[str] = Field(default_factory=list, description="Achados relevantes, com dente (FDI) quando houver")
-    texto_extraido: str = Field(default="", description="Texto legível do documento (vazio se for só imagem)")
+    texto_extraido: str = Field(default="", description="Texto legível do documento, no máximo ~3000 caracteres (se for maior, transcreva o início e diga em pontos_para_conferir que o texto continua); vazio se for só imagem")
     pontos_para_conferir: list[str] = Field(default_factory=list, description="O que o dentista deve confirmar no original")
     qualidade: Literal["boa", "regular", "ruim"] = Field(description="Legibilidade/qualidade da imagem")
 
 
 INSTRUCOES_ANEXO = """
-Leia o arquivo anexado do prontuário odontológico. Se houver texto (laudo, receita, pedido), transcreva-o em texto_extraido.
+Leia o arquivo anexado do prontuário odontológico. Se houver texto (laudo, receita, pedido), transcreva-o em texto_extraido (até ~3000 caracteres; documento longo: transcreva o início e avise).
 Se for imagem clínica ou radiografia, descreva os achados visíveis usando a numeração FDI quando conseguir localizar o dente,
 e seja explícito sobre incertezas. Não invente achados: se a imagem não permitir avaliar algo, diga isso em pontos_para_conferir.
 """
@@ -71,7 +71,7 @@ def ler_anexo(dados: bytes, tipo: str, descricao: str | None) -> LeituraAnexo:
     else:
         imagens = [Image(content=dados, mime_type=tipo)]
     msg = "Leia este anexo." + (f" Descrição dada pelo dentista: {descricao}" if descricao else "")
-    return motor.rodar(instrucoes=[AVISO, INSTRUCOES_ANEXO], mensagem=msg, esquema=LeituraAnexo, imagens=imagens, arquivos=arquivos)
+    return motor.rodar(instrucoes=[AVISO, INSTRUCOES_ANEXO], mensagem=msg, esquema=LeituraAnexo, imagens=imagens, arquivos=arquivos, max_tokens=8192)
 
 
 # ---------- Resumo do prontuário ----------
@@ -139,6 +139,7 @@ Você recebe trechos de prontuários de VÁRIOS pacientes, encontrados por busca
 relação com a pergunta. Use só os trechos que realmente respondem. Liste em `pacientes` apenas quem tem evidência
 nos trechos, com os ids dos trechos usados. Se nenhum trecho responde, diga isso e marque sem_informacao = true.
 Lembre que a busca pode não ter achado todos os casos: não afirme que "só estes" pacientes têm algo.
+Trechos marcados [RETIFICA evolucao:N] corrigem a evolução N: vale a correção.
 """
 
 

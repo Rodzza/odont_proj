@@ -26,7 +26,7 @@ from sqlalchemy.types import TypeDecorator
 
 from ..config import settings
 from ..db import Base
-from ..models import AnaliseIA, Anamnese, Evolucao, Paciente, agora
+from ..models import AnaliseIA, Anamnese, Anexo, Evolucao, Paciente, agora
 
 DIM = 1024  # voyage-3.5 / voyage-3.5-lite
 
@@ -81,7 +81,8 @@ def ativa() -> bool:
 
 
 def embeddings(textos: list[str], tipo: str) -> list[list[float]]:
-    """Chama a Voyage. `tipo` = "document" ao indexar, "query" ao buscar. Os testes trocam esta função."""
+    """Chama a Voyage. `tipo` = "document" ao indexar, "query" ao buscar. Os testes trocam esta função.
+    Ao indexar o timeout é curto: a indexação roda dentro do salvamento do prontuário e não pode travá-lo."""
     cfg = settings()
     if not cfg.voyage_api_key:
         raise BuscaIndisponivel()
@@ -90,7 +91,7 @@ def embeddings(textos: list[str], tipo: str) -> list[list[float]]:
             "https://api.voyageai.com/v1/embeddings",
             headers={"Authorization": f"Bearer {cfg.voyage_api_key}"},
             json={"input": textos, "model": cfg.voyage_modelo, "input_type": tipo, "output_dimension": DIM},
-            timeout=30,
+            timeout=5 if tipo == "document" else 20,
         )
         r.raise_for_status()
     except httpx.HTTPError as e:
@@ -142,13 +143,23 @@ def indexar(db: Session, paciente: Paciente, origem: str, texto: str) -> bool:
         return False
 
 
+def remover(db: Session, paciente_id: int, origem: str) -> None:
+    """Tira um trecho da busca (evolução retificada, anexo arquivado). Nunca quebra quem chamou."""
+    try:
+        with db.begin_nested():
+            db.execute(delete(TrechoVetor).where(TrechoVetor.paciente_id == paciente_id, TrechoVetor.origem == origem))
+    except Exception:  # noqa: BLE001 - sem a tabela (banco sem pgvector) não há o que tirar
+        pass
+
+
 def indexar_anamnese(db: Session, a: Anamnese) -> bool:
     return indexar(db, db.get(Paciente, a.paciente_id), "anamnese", _texto_anamnese(a))
 
 
 def indexar_evolucao(db: Session, e: Evolucao) -> bool:
     extra = f" (dentes {e.dentes})" if e.dentes else ""
-    return indexar(db, db.get(Paciente, e.paciente_id), f"evolucao:{e.id}", f"Evolução de {e.criado_em:%d/%m/%Y}{extra}: {e.texto}")
+    retifica = f" [RETIFICA evolucao:{e.retifica_id}]" if e.retifica_id else ""
+    return indexar(db, db.get(Paciente, e.paciente_id), f"evolucao:{e.id}", f"Evolução de {e.criado_em:%d/%m/%Y}{extra}{retifica}: {e.texto}")
 
 
 def indexar_leitura(db: Session, a: AnaliseIA) -> bool:
@@ -164,10 +175,18 @@ def reindexar_clinica(db: Session, clinica_id: int) -> int:
     n = 0
     for a in db.scalars(select(Anamnese).where(Anamnese.clinica_id == clinica_id)):
         n += indexar_anamnese(db, a)
-    for e in db.scalars(select(Evolucao).where(Evolucao.clinica_id == clinica_id)):
-        n += indexar_evolucao(db, e)
+    evolucoes = list(db.scalars(select(Evolucao).where(Evolucao.clinica_id == clinica_id)))
+    corrigidas = {e.retifica_id for e in evolucoes if e.retifica_id}
+    for e in evolucoes:
+        if e.id in corrigidas:
+            remover(db, e.paciente_id, f"evolucao:{e.id}")
+        else:
+            n += indexar_evolucao(db, e)
     vistos: set[int] = set()
-    for a in db.scalars(select(AnaliseIA).where(AnaliseIA.clinica_id == clinica_id, AnaliseIA.tipo == "anexo").order_by(AnaliseIA.criado_em.desc())):
+    leituras = select(AnaliseIA).join(Anexo, Anexo.id == AnaliseIA.anexo_id).where(
+        AnaliseIA.clinica_id == clinica_id, AnaliseIA.tipo == "anexo", Anexo.arquivado.is_(False)
+    )
+    for a in db.scalars(leituras.order_by(AnaliseIA.criado_em.desc())):
         if a.anexo_id not in vistos:
             vistos.add(a.anexo_id)
             n += indexar_leitura(db, a)

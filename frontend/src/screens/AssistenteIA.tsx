@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, type AnaliseIA, type FonteIA, type MensagemIA, type RespostaChatIA, type ResumoIA, type Triagem } from '../lib/api';
+import { api, historicoParaIA, type AnaliseIA, type FonteIA, type MensagemIA, type RespostaChatIA, type ResumoIA, type Triagem } from '../lib/api';
 
 const COR_ROTULO: Record<Triagem['cor'], string> = {
   vermelho: 'Vermelho · imediato',
@@ -210,7 +210,7 @@ export function ChatBloco({ pacienteId }: { pacienteId: number }) {
     if (!pergunta) return;
     setErro('');
     setCarregando(true);
-    const historico = msgs.map(({ papel, texto: t }) => ({ papel, texto: t }));
+    const historico = historicoParaIA(msgs);
     setMsgs((m) => [...m, { papel: 'user', texto: pergunta }]);
     setTexto('');
     try {

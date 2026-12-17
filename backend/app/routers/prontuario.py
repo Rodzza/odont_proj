@@ -81,7 +81,8 @@ def salvar_anamnese(paciente_id: int, dados: AnamneseIn, request: Request, u: Us
     a.respostas = dados.model_dump_json()
     a.atualizado_por = u.id
     db.flush()
-    vetores.indexar_anamnese(db, a)
+    if vetores.indexar_anamnese(db, a):
+        auditar(db, u, "indexar:voyage", "anamnese", paciente_id, request)  # texto clínico enviado à Voyage
     auditar(db, u, "editar", "anamnese", paciente_id, request)
     db.commit()
     db.refresh(a)
@@ -128,7 +129,10 @@ def criar_evolucao(paciente_id: int, dados: EvolucaoIn, request: Request, u: Usu
     )
     db.add(e)
     db.flush()
-    vetores.indexar_evolucao(db, e)
+    if dados.retifica_id:
+        vetores.remover(db, paciente_id, f"evolucao:{dados.retifica_id}")  # a busca não cita o texto corrigido
+    if vetores.indexar_evolucao(db, e):
+        auditar(db, u, "indexar:voyage", "evolucao", e.id, request)
     auditar(db, u, "criar", "evolucao", e.id, request)
     db.commit()
     return _evolucao_out(e, {u.id: u.nome}, {})
@@ -222,6 +226,7 @@ def arquivar_anexo(anexo_id: int, request: Request, u: Usuario = Depends(usuario
     """Tira da lista, mas o arquivo continua guardado (faz parte do prontuário)."""
     a = _anexo(db, u, anexo_id)
     a.arquivado = True
+    vetores.remover(db, a.paciente_id, f"anexo:{a.id}")  # leitura da IA sai da busca entre pacientes
     auditar(db, u, "arquivar", "anexo", a.id, request)
     db.commit()
     return a

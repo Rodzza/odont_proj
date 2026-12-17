@@ -249,6 +249,10 @@ export interface MensagemIA {
   papel: 'user' | 'assistant';
   texto: string;
 }
+
+/** Histórico que vai para a IA: só as últimas trocas (o servidor aceita até 30 mensagens de até 4000 letras). */
+export const historicoParaIA = (msgs: MensagemIA[]): MensagemIA[] =>
+  msgs.slice(-12).map(({ papel, texto }) => ({ papel, texto: texto.slice(0, 4000) }));
 export interface BuscaIA {
   resposta: string;
   sem_informacao: boolean;

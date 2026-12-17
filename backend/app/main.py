@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -10,7 +12,7 @@ from .lgpd import exige_dentista, proteger_tabelas
 from .routers import cadastro  # Criar conta (cadastro self-service)
 from .erros import LimiteCorpo, instalar_tratadores
 from .routers import ajuda, assinatura, auth, consentimento, consultas, financeiro, onboarding, pacientes, periodontograma, prontuario
-from .ia import vetores  # noqa: F401  (registra a tabela trecho_vetor)
+from .ia import vetores  # registra a tabela trecho_vetor
 from .routers import ia
 
 
@@ -62,18 +64,24 @@ def criar_app() -> FastAPI:
     for r in (auth.router, pacientes.router, consultas.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router, ia.router):
         app.include_router(r)
     # Prontuário clínico e TCLE (dado de saúde): só o perfil dentista, conferido no servidor.
-    for r in (prontuario.router, periodontograma.router, consentimento.router, ia.router_clinico):
+    for r in (prontuario.router, periodontograma.router, consentimento.router, ia.router_clinico, ia.router_historico):
         app.include_router(r, dependencies=[Depends(exige_dentista)])
 
     app.include_router(cadastro.router)
 
-    if engine.dialect.name == "postgresql":
+    # A busca entre pacientes precisa do pgvector. Se o banco não tiver a extensão, o resto do
+    # sistema sobe normal e só a tabela trecho_vetor fica de fora (a busca responde erro).
+    vetor = vetores.TrechoVetor.__table__
+    Base.metadata.create_all(engine, tables=[t for t in Base.metadata.sorted_tables if t is not vetor])
+    try:
         with engine.begin() as c:
-            c.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-    Base.metadata.create_all(engine)
-    if engine.dialect.name == "postgresql":
-        with engine.begin() as c:
-            c.execute(text("CREATE INDEX IF NOT EXISTS ix_trecho_hnsw ON trecho_vetor USING hnsw (embedding vector_cosine_ops)"))
+            if engine.dialect.name == "postgresql":
+                c.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            vetor.create(c, checkfirst=True)
+            if engine.dialect.name == "postgresql":
+                c.execute(text("CREATE INDEX IF NOT EXISTS ix_trecho_hnsw ON trecho_vetor USING hnsw (embedding vector_cosine_ops)"))
+    except Exception as e:  # sem pgvector ou sem permissão
+        logging.getLogger(__name__).warning("Busca entre pacientes desligada: pgvector indisponível (%s)", type(e).__name__)
     proteger_tabelas(engine)  # Supabase: RLS ligado em toda tabela (inclusive as novas)
     return app
 

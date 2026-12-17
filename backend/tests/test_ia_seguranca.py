@@ -95,3 +95,41 @@ def test_busca_da_secretaria_nao_usa_curinga(client, auth):
         assert "Nenhum paciente" in f.buscar_paciente("%")
         assert "Nenhum paciente" in f.buscar_paciente("_")
         assert "Maria da Silva" in f.buscar_paciente("MARIA")
+
+
+def test_retificada_e_anexo_arquivado_saem_da_busca(client, auth, monkeypatch):
+    monkeypatch.setattr(settings(), "voyage_api_key", "chave-falsa")
+    monkeypatch.setattr(vetores, "embeddings", lambda textos, tipo: [[0.1] * vetores.DIM for _ in textos])
+    from app.db import SessionLocal
+    from app.models import AnaliseIA, Anexo
+
+    pid = paciente(client, auth)
+    e1 = client.post(f"/pacientes/{pid}/evolucoes", headers=auth, json={"texto": "Reação à articaína."}).json()["id"]
+    e2 = client.post(f"/pacientes/{pid}/evolucoes", headers=auth, json={"texto": "Foi lidocaína, não articaína.", "retifica_id": e1}).json()["id"]
+    an = client.post(f"/pacientes/{pid}/anexos", files={"arquivo": ("r.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")}, headers=auth).json()["id"]
+    with SessionLocal() as db:
+        a = AnaliseIA(clinica_id=1, paciente_id=pid, usuario_id=1, tipo="anexo", anexo_id=an, resultado='{"resumo": "cárie no 36", "achados": []}', modelo="x")
+        db.add(a)
+        db.flush()
+        vetores.indexar_leitura(db, a)
+        db.commit()
+        origens = {t.origem: t.texto for t in db.query(TrechoVetor).filter_by(paciente_id=pid)}
+        assert f"evolucao:{e1}" not in origens and f"[RETIFICA evolucao:{e1}]" in origens[f"evolucao:{e2}"]
+        assert f"anexo:{an}" in origens
+    assert client.post(f"/anexos/{an}/arquivar", headers=auth).status_code == 200
+    with SessionLocal() as db:
+        assert db.query(TrechoVetor).filter_by(paciente_id=pid, origem=f"anexo:{an}").count() == 0
+        assert db.get(Anexo, an).arquivado
+    # Reindexar não traz de volta nem a evolução corrigida nem o anexo arquivado
+    with SessionLocal() as db:
+        vetores.reindexar_clinica(db, 1)
+        db.commit()
+        origens = {t.origem for t in db.query(TrechoVetor).filter_by(paciente_id=pid)}
+    assert f"evolucao:{e1}" not in origens and f"anexo:{an}" not in origens and f"evolucao:{e2}" in origens
+
+
+def test_historico_de_analises_nao_gasta_cota(client, auth, monkeypatch):
+    monkeypatch.setattr(settings(), "ia_limite_diario", 0)
+    pid = paciente(client, auth)
+    assert client.get(f"/ia/pacientes/{pid}/analises", headers=auth).status_code == 200
+    assert client.post(f"/ia/pacientes/{pid}/triagem", headers=auth, json={"queixa": "dor"}).status_code == 429

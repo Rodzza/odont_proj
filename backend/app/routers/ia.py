@@ -2,9 +2,9 @@
 
 Acesso:
 - `router` (/ia/status e /ia/secretaria): qualquer perfil; a secretária só vê agenda e nomes.
-- `router_clinico` (triagem, anexos, resumo, chat, busca, reindexar): lê prontuário, então o
-  main.py inclui com `exige_dentista`, igual ao prontuário.
-- Tudo menos /ia/status exige o recurso "ia" (plano Clínica) e respeita a cota diária de chamadas.
+- `router_clinico` (triagem, anexos, resumo, chat, busca, reindexar) e `router_historico` (análises
+  já guardadas): leem prontuário, então o main.py inclui com `exige_dentista`, igual ao prontuário.
+- O que chama a IA exige o recurso "ia" (plano Clínica) e respeita a cota diária de chamadas.
 """
 import json
 from datetime import datetime, timedelta
@@ -42,6 +42,8 @@ def cota_ia(u: Usuario = Depends(exige_recurso("ia")), db: Session = Depends(get
 
 router = APIRouter(prefix="/ia", tags=["ia"])
 router_clinico = APIRouter(prefix="/ia", tags=["ia"], dependencies=[Depends(cota_ia)])
+# Ler o que já foi guardado não chama a IA: não gasta cota e continua visível se o plano mudar.
+router_historico = APIRouter(prefix="/ia", tags=["ia"])
 
 
 class Mensagem(BaseModel):
@@ -178,7 +180,7 @@ def chat(paciente_id: int, dados: ChatIn, request: Request, u: Usuario = Depends
     return ChatOut(**r.model_dump(), fontes_detalhe=[FonteOut(**vars(por_id[i])) for i in r.fontes if i in por_id])
 
 
-@router_clinico.get("/pacientes/{paciente_id}/analises", response_model=list[AnaliseOut])
+@router_historico.get("/pacientes/{paciente_id}/analises", response_model=list[AnaliseOut])
 def listar_analises(paciente_id: int, tipo: str | None = None, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     _do_consultorio(db, u, paciente_id)
     q = select(AnaliseIA).where(AnaliseIA.paciente_id == paciente_id)
@@ -254,6 +256,7 @@ def reindexar(request: Request, u: Usuario = Depends(usuario_atual), db: Session
     if recente:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "A busca já foi reindexada há pouco. Tente de novo em uma hora.")
     n = vetores.reindexar_clinica(db, u.clinica_id)
-    auditar(db, u, "ia:reindexar", "clinica", u.clinica_id, request)
+    if n:  # se nada foi indexado (Voyage fora do ar), não trava o botão por uma hora
+        auditar(db, u, "ia:reindexar", "clinica", u.clinica_id, request)
     db.commit()
     return {"indexados": n}

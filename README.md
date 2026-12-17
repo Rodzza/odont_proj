@@ -87,7 +87,7 @@ no `.env` do backend, tudo isso fica desligado e o resto do sistema funciona nor
 | Resumo do prontuário | Ficha → Assistente IA | Resumo para ler em 30 s: alertas, pendências e histórico, com as fontes |
 | Perguntar ao prontuário | Ficha → Assistente IA | Chat que responde só com o prontuário e mostra as fontes (anamnese, evolução, odontograma, consultas, leituras de anexo) |
 | Busca entre pacientes | Menu → Assistente → Busca | Pergunta sobre todos os pacientes ("quem teve reação à articaína?"): pgvector acha os trechos parecidos e o Claude responde citando os pacientes |
-| Secretária | Menu → Assistente | Conversa, busca paciente, vê horários livres e **marca na agenda do DentFlow** (mesma regra de horário duplo); pede confirmação antes |
+| Secretária | Menu → Assistente | Conversa, busca paciente, vê horários livres e **prepara a consulta** (mesma regra de horário duplo); só entra na agenda quando a pessoa aperta Confirmar |
 
 Decisões:
 - **Tudo fica no banco do DentFlow** (Postgres/Supabase): o Claude só recebe uma cópia na hora da pergunta.
@@ -96,9 +96,18 @@ Decisões:
 - **Busca entre pacientes com pgvector**: anamnese, evoluções e leituras de anexo viram vetores (Voyage AI, `VOYAGE_API_KEY`)
   na tabela `trecho_vetor`, no mesmo Postgres, com índice HNSW. Indexa ao salvar; se a Voyage falhar, o prontuário salva
   mesmo assim. "Reindexar tudo" refaz o índice. No SQLite (dev) o vetor fica em JSON e a distância é calculada em Python.
-- **LGPD**: CPF, telefone, e-mail e endereço nunca vão para a IA (paciente aparece só pelo primeiro nome e idade); toda
-  chamada fica na auditoria (`ia:triagem`, `ia:chat`…); triagens, leituras e resumos ficam guardados em `analise_ia`.
-- **A IA sugere, o dentista decide**: nada altera o prontuário sozinho. A secretária só marca consulta; não cancela nem remarca.
+- **LGPD**: CPF, telefone, e-mail e endereço nunca vão para a IA. No prontuário (triagem, resumo, chat, busca) o paciente
+  aparece só pelo primeiro nome e idade; a secretária de agenda vê o nome completo e o procedimento das consultas, como
+  uma secretária humana. Toda chamada fica na auditoria (`ia:triagem`, `ia:chat`…; envio à Voyage = `indexar:voyage`);
+  triagens, leituras e resumos ficam guardados em `analise_ia`.
+- **Quem usa**: só o plano Clínica (e Fundador). O que lê prontuário é só do perfil dentista; a secretária usa só a
+  secretária de agenda. Sem IA no plano, o prontuário também não é indexado (nada sai para a Voyage).
+- **Limite de custo**: `IA_LIMITE_DIARIO` chamadas por consultório a cada 24 h (padrão 150); depois, 429 até o dia seguinte.
+  "Reindexar tudo" no máximo 1 vez por hora.
+- **A IA sugere, o dentista decide**: nada altera o prontuário sozinho. A secretária só PREPARA a consulta: ela entra na
+  agenda quando a pessoa aperta "Confirmar e marcar". Não cancela nem remarca.
+- Evolução retificada e anexo arquivado saem da busca entre pacientes. Sem pgvector no banco, o sistema sobe normal e só a
+  busca fica desligada.
 
 ## Roadmap
 

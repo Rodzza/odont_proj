@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, type MensagemIA } from '../lib/api';
+import { api, historicoParaIA, type MensagemIA } from '../lib/api';
 import { BuscaPacientes } from './BuscaPacientes';
 
 /** Menu "Assistente": secretária (agenda) e busca entre pacientes (esta só para o dentista: lê prontuário). */
@@ -79,7 +79,7 @@ function Secretaria({ ativa }: { ativa: boolean }) {
     if (!mensagem) return;
     setErro('');
     setCarregando(true);
-    const historico = msgs;
+    const historico = historicoParaIA(msgs);
     setMsgs((m) => [...m, { papel: 'user', texto: mensagem }]);
     setTexto('');
     try {

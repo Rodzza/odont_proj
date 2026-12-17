@@ -11,13 +11,13 @@ class IAIndisponivel(HTTPException):
         super().__init__(status.HTTP_503_SERVICE_UNAVAILABLE, msg)
 
 
-def modelo(rapido: bool = False):
+def modelo(rapido: bool = False, max_tokens: int = 4096):
     cfg = settings()
     if not cfg.anthropic_api_key:
         raise IAIndisponivel()
     from agno.models.anthropic import Claude
 
-    return Claude(id=cfg.ia_modelo_rapido if rapido else cfg.ia_modelo, api_key=cfg.anthropic_api_key, max_tokens=4096)
+    return Claude(id=cfg.ia_modelo_rapido if rapido else cfg.ia_modelo, api_key=cfg.anthropic_api_key, max_tokens=max_tokens)
 
 
 def nome_modelo(rapido: bool = False) -> str:
@@ -34,13 +34,14 @@ def rodar(
     ferramentas: list | None = None,
     imagens: list | None = None,
     arquivos: list | None = None,
+    max_tokens: int = 4096,
 ) -> Any:
     """Cria um agente Agno com o Claude e devolve o conteúdo da resposta
     (objeto Pydantic se `esquema` for dado; texto caso contrário)."""
     from agno.agent import Agent
 
     agente = Agent(
-        model=modelo(rapido),
+        model=modelo(rapido, max_tokens),
         instructions=instrucoes,
         output_schema=esquema,
         tools=ferramentas or [],
