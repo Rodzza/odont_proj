@@ -82,3 +82,11 @@ def test_editar_sem_mandar_campo_nao_apaga(client, auth):
     assert r.status_code == 200, r.text
     t = r.json()
     assert t["diagnostico"] == "Classe II" and t["queixa"] == "Dentes tortos" and t["instalado_em"] == "2026-10-01"
+
+
+def test_mensalidade_absurda_recusada(client, auth):
+    """cyberspecops 17/12: 10^12 centavos passava no SQLite (no Postgres estourava int4)."""
+    ligar_modulo(CLINICA, "orto")
+    pid = paciente(client, auth)
+    assert client.post(f"/pacientes/{pid}/orto", headers=auth, json={"aparelho": "movel", "mensalidade": 10**12}).status_code == 422
+    assert client.post(f"/pacientes/{pid}/orto", headers=auth, json={"aparelho": "movel", "mensalidade": 18000}).status_code == 201

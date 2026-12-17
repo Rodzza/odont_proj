@@ -42,7 +42,7 @@ class TratamentoIn(BaseModel):
     status: StatusOrto = "planejado"
     removido_em: date | None = None
     contencao: str | None = Field(None, max_length=60)
-    mensalidade: int = Field(0, ge=0)  # centavos
+    mensalidade: int = Field(0, ge=0, le=10_000_000)  # centavos (até R$ 100 mil; acima disso é erro de digitação)
     dia_vencimento: int | None = Field(None, ge=1, le=28)
 
 
