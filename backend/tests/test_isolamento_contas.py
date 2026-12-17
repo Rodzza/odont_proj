@@ -18,7 +18,9 @@ from conftest import entrar
 # O webhook da Stripe não usa login: só aceita chamada assinada pela Stripe (test_planos.py).
 PUBLICAS = {("POST", "/auth/login"), ("GET", "/saude"), ("GET", "/health"), ("GET", "/"), ("POST", "/stripe/webhook"),
             # Criar conta: pública de propósito, com limite por IP (test_cadastro.py).
-            ("POST", "/cadastro"), ("GET", "/cadastro/cnpj/{cnpj}"), ("GET", "/cadastro/cep/{cep}")}
+            ("POST", "/cadastro"), ("GET", "/cadastro/cnpj/{cnpj}"), ("GET", "/cadastro/cep/{cep}"),
+            # Segunda etapa do login (2FA): exige o desafio assinado que só a senha certa gera (test_dois_fatores.py).
+            ("POST", "/auth/2fa/entrar")}
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 # Assinatura desenhada: PNG 1x1 válido não serve (lado mínimo 20 px); cabeçalho IHDR 300x120.
 ASSINATURA_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (300).to_bytes(4, "big") + (120).to_bytes(4, "big") + b"\x08\x06\x00\x00\x00" + b"\x00" * 40

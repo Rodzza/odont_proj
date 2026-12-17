@@ -45,6 +45,12 @@ class TokenOut(BaseModel):
     papel: str = "dentista"  # dentista | secretaria (lgpd.py): a tela esconde o que o servidor já bloqueia
 
 
+class Desafio2FA(BaseModel):
+    """Senha certa de quem ligou a verificação em duas etapas: falta o código (POST /auth/2fa/entrar)."""
+    precisa_2fa: bool = True
+    desafio: str
+
+
 class UsuarioOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int

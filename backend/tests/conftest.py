@@ -10,6 +10,8 @@ _tmp = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = os.environ.get("TESTE_DATABASE_URL") or f"sqlite:///{_tmp}/teste.db"
 os.environ["PASTA_ANEXOS"] = f"{_tmp}/anexos"
 os.environ["SECRET_KEY"] = "chave-de-teste-com-mais-de-32-caracteres!!"
+# Teto geral por IP desligado na suíte (todas as chamadas vêm do mesmo "IP"); test_seguranca_appsec.py testa ligado.
+os.environ["LIMITE_POR_MINUTO"] = "0"
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -30,6 +32,9 @@ def banco_limpo():
     from app.routers.cadastro import limite_cadastro, limite_consulta
 
     limite_cadastro.zera_tudo()
+    from app.dois_fatores import limite_2fa
+
+    limite_2fa.zera_tudo()
     limite_consulta.zera_tudo()
     yield
 

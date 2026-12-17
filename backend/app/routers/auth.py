@@ -7,7 +7,8 @@ from ..deps import auditar, invalidar_sessoes, usuario_atual, versao_sessao
 from ..models import Clinica, Usuario
 from ..config import settings
 from ..lgpd import papel_de
-from ..schemas import Login, TokenOut, UsuarioOut
+from ..schemas import Desafio2FA, Login, TokenOut, UsuarioOut
+from .. import dois_fatores as f2
 from ..security import confere_senha, criar_token, hash_senha, ip_cliente, limite_login
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 _HASH_FALSO = hash_senha("senha-que-nao-existe-123")
 
 
-@router.post("/login", response_model=TokenOut)
+@router.post("/login", response_model=TokenOut | Desafio2FA)
 def login(dados: Login, request: Request, db: Session = Depends(get_db)):
     email = dados.email.lower()
     ip = ip_cliente(request, settings().atras_de_proxy)
@@ -28,6 +29,9 @@ def login(dados: Login, request: Request, db: Session = Depends(get_db)):
         limite_login.falhou(email, ip)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos.")
     limite_login.sucesso(email, ip)
+    if f2.ligado(db, u.id):
+        # Senha certa, mas falta o código do celular: devolve só um desafio de 5 minutos (não é sessão).
+        return Desafio2FA(desafio=f2.criar_desafio(u.id, versao_sessao(db, u.id)))
     auditar(db, u, "login", "usuario", u.id, request)
     db.commit()
     clinica = db.get(Clinica, u.clinica_id)
