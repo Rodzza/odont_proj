@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AuraCarregando } from './components/AuraCarregando';
 import { BannerCookies } from './components/BannerCookies';
 import { Rodape } from './components/Rodape';
 import { Tour } from './components/Tour';
@@ -198,47 +199,57 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
   const dica = DICA[aba];
   const mostraDica = dica && !temRecurso(plano, dica) && !dicasFechadas.includes(dica);
 
-  if (perfil === undefined) return <p className="muted carregando-app">Carregando…</p>;
-  if (perfil?.mostrar) {
-    const pagante = !!plano && plano.plano !== 'fundador' && (plano.situacao === 'ativa' || plano.situacao === 'atrasada');
+  // A animação continua a do login até o consultório abrir e some esmaecendo por cima da tela.
+  const aura = <AuraCarregando ativo={perfil === undefined} mensagem="Abrindo seu consultório…" />;
+  return (
+    <>
+      {perfil !== undefined && conteudo()}
+      {aura}
+    </>
+  );
+
+  function conteudo() {
+    if (perfil?.mostrar) {
+      const pagante = !!plano && plano.plano !== 'fundador' && (plano.situacao === 'ativa' || plano.situacao === 'atrasada');
+      return (
+        <Onboarding perfil={perfil} clinica={sessao.clinica} pagante={pagante} aoSair={sair}
+          aoTerminar={(p) => {
+            setPerfil(p);
+            setAba(p.concluido ? 'inicio' : 'agenda');
+          }} />
+      );
+    }
+
     return (
-      <Onboarding perfil={perfil} clinica={sessao.clinica} pagante={pagante} aoSair={sair}
-        aoTerminar={(p) => {
-          setPerfil(p);
-          setAba(p.concluido ? 'inicio' : 'agenda');
-        }} />
+      <div className="shell">
+        <MenuLateral
+          marca={APP_NOME}
+          itens={itensMenu(!!perfil?.concluido)}
+          aba={aba}
+          aoEscolher={setAba}
+          nome={sessao.nome}
+          clinica={sessao.clinica}
+          aoSair={sair}
+          aoUpgrade={upgrade ? () => setAba('plano') : undefined}
+          logo={logo}
+        />
+        <main className="conteudo">
+          {faixa && aba !== 'plano' && <FaixaPlano texto={faixa} plano={plano} irPara={() => setAba('plano')} />}
+          {mostraDica && (
+            <DicaUpgrade recurso={dica} aoVerPlanos={() => setAba('plano')} aoFechar={() => setDicasFechadas((d) => [...d, dica])} />
+          )}
+          {aba === 'inicio' && perfil?.concluido && <Inicio perfil={perfil} nome={sessao.nome} irPara={setAba} retomar={retomar} />}
+          {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
+          {aba === 'pacientes' && <Pacientes secretaria={sessao.papel === 'secretaria'} />}
+          {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} />}
+          {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} secretaria={sessao.papel === 'secretaria'} />}
+          {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
+          <Rodape compacto />
+        </main>
+        {tour && <Tour passos={passosDoTour(upgrade)} aoTerminar={fimDoTour} />}
+      </div>
     );
   }
-
-  return (
-    <div className="shell">
-      <MenuLateral
-        marca={APP_NOME}
-        itens={itensMenu(!!perfil?.concluido)}
-        aba={aba}
-        aoEscolher={setAba}
-        nome={sessao.nome}
-        clinica={sessao.clinica}
-        aoSair={sair}
-        aoUpgrade={upgrade ? () => setAba('plano') : undefined}
-        logo={logo}
-      />
-      <main className="conteudo">
-        {faixa && aba !== 'plano' && <FaixaPlano texto={faixa} plano={plano} irPara={() => setAba('plano')} />}
-        {mostraDica && (
-          <DicaUpgrade recurso={dica} aoVerPlanos={() => setAba('plano')} aoFechar={() => setDicasFechadas((d) => [...d, dica])} />
-        )}
-        {aba === 'inicio' && perfil?.concluido && <Inicio perfil={perfil} nome={sessao.nome} irPara={setAba} retomar={retomar} />}
-        {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
-        {aba === 'pacientes' && <Pacientes secretaria={sessao.papel === 'secretaria'} />}
-        {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} />}
-        {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} secretaria={sessao.papel === 'secretaria'} />}
-        {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
-        <Rodape compacto />
-      </main>
-      {tour && <Tour passos={passosDoTour(upgrade)} aoTerminar={fimDoTour} />}
-    </div>
-  );
 }
 
 function FaixaPlano({ texto, plano, irPara }: { texto: string; plano: MeuPlano | null; irPara: () => void }) {

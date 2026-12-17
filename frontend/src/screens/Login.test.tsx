@@ -32,7 +32,36 @@ describe('Login (interface)', () => {
   });
 
   it('botão desabilitado sem e-mail e senha', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => resposta(200, { ok: true }));
     render(<Login onEntrar={() => {}} />);
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeDisabled();
+  });
+
+  it('mostra a animação enquanto o servidor acorda e some quando ele responde', async () => {
+    let acordar: (r: Response) => void = () => {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>((ok) => (acordar = ok)));
+    render(<Login onEntrar={() => {}} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Preparando o DentFlow…');
+    expect(screen.getByLabelText('E-mail').closest('form')).toHaveAttribute('inert');
+    acordar(new Response('{"ok":true}', { status: 200 }));
+    await vi.waitFor(() => expect(screen.getByLabelText('E-mail').closest('form')).not.toHaveAttribute('inert'));
+    await vi.waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+  });
+
+  it('mostra a animação enquanto o login é processado', async () => {
+    let entrar: (r: Response) => void = () => {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+      String(url).endsWith('/health') ? resposta(200, { ok: true }) : new Promise<Response>((ok) => (entrar = ok)),
+    );
+    const user = userEvent.setup();
+    const onEntrar = vi.fn();
+    render(<Login onEntrar={onEntrar} />);
+    await vi.waitFor(() => expect(screen.getByLabelText('E-mail').closest('form')).not.toHaveAttribute('inert'));
+    await user.type(screen.getByLabelText('E-mail'), 'ana@consultorio.com');
+    await user.type(screen.getByLabelText('Senha'), 'SenhaForte123');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByText('Entrando no consultório…')).toBeInTheDocument();
+    entrar(new Response(JSON.stringify({ token: 't', nome: 'Dra. Ana', clinica: 'Sorriso' }), { status: 200 }));
+    await vi.waitFor(() => expect(onEntrar).toHaveBeenCalled());
   });
 });

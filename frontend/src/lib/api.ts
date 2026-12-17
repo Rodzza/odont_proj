@@ -83,6 +83,33 @@ export async function api<T>(caminho: string, opcoes: { method?: string; body?: 
   return corpo as T;
 }
 
+/**
+ * O servidor (Render) hiberna sem uso e leva até ~1 minuto para acordar.
+ * Resolve true quando ele responder (qualquer resposta da aplicação) e false ao
+ * desistir (limite ou `sinal` abortado). 502/503/504 = ainda acordando: tenta de novo.
+ */
+export async function esperarServidor(limiteMs = 90_000, sinal?: AbortSignal): Promise<boolean> {
+  const fim = Date.now() + limiteMs;
+  while (Date.now() < fim && !sinal?.aborted) {
+    const ctrl = new AbortController();
+    const parar = () => ctrl.abort();
+    sinal?.addEventListener('abort', parar);
+    const t = setTimeout(parar, 25_000);
+    try {
+      const r = await fetch(`${BASE}/health`, { signal: ctrl.signal, cache: 'no-store' });
+      if (r.status < 502 || r.status > 504) return true;
+    } catch {
+      /* sem resposta ainda */
+    } finally {
+      clearTimeout(t);
+      sinal?.removeEventListener('abort', parar);
+    }
+    if (sinal?.aborted) break;
+    await new Promise((ok) => setTimeout(ok, 2_000));
+  }
+  return false;
+}
+
 /** Logo da clínica como endereço local (blob). null = sem logo. */
 export async function lerLogo(): Promise<string | null> {
   const sessao = lerSessao();

@@ -12,3 +12,10 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Tira a animação de carregamento do index.html (a tela seguinte já está desenhada por baixo).
+const splash = document.getElementById('splash');
+if (splash) {
+  splash.classList.add('saindo');
+  window.setTimeout(() => splash.remove(), 500);
+}
