@@ -20,7 +20,8 @@ from .pacientes import _do_consultorio
 
 router = APIRouter(tags=["ortodontia"])  # prontuário de orto: main.py inclui com exige_dentista
 router_modulos = APIRouter(tags=["ortodontia"])  # /modulos: qualquer perfil (decide as abas)
-orto = exige_modulo("orto")
+orto = exige_modulo("orto")  # gravar: módulo + plano Clínica
+orto_ler = exige_modulo("orto", leitura=True)  # ler: só o módulo
 
 Aparelho = Literal["fixo_metalico", "fixo_estetico", "autoligado", "alinhador", "movel"]
 StatusOrto = Literal["planejado", "ativo", "contencao", "concluido", "abandonado"]
@@ -133,7 +134,7 @@ def modulos(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
 
 
 @router.get("/pacientes/{paciente_id}/orto", response_model=list[TratamentoOut])
-def listar(paciente_id: int, request: Request, u: Usuario = Depends(orto), db: Session = Depends(get_db)):
+def listar(paciente_id: int, request: Request, u: Usuario = Depends(orto_ler), db: Session = Depends(get_db)):
     _do_consultorio(db, u, paciente_id)
     itens = db.scalars(
         select(TratamentoOrto)
@@ -162,9 +163,10 @@ def criar(paciente_id: int, dados: TratamentoIn, request: Request, u: Usuario = 
 @router.put("/orto/{tratamento_id}", response_model=TratamentoOut)
 def salvar(tratamento_id: int, dados: TratamentoIn, request: Request, u: Usuario = Depends(orto), db: Session = Depends(get_db)):
     t = _tratamento(db, u, tratamento_id)
-    if dados.status in ("contencao", "concluido") and not dados.removido_em:
+    if dados.status in ("contencao", "concluido") and not (dados.removido_em or ("removido_em" not in dados.model_fields_set and t.removido_em)):
         raise HTTPException(422, "Informe a data de remoção do aparelho.")
-    for k, v in dados.model_dump().items():
+    # Só o que veio no corpo: campo omitido não apaga diagnóstico, queixa, data de instalação etc.
+    for k, v in dados.model_dump(exclude_unset=True).items():
         setattr(t, k, v)
     auditar(db, u, "editar", "orto_tratamento", t.id, request)
     db.commit()

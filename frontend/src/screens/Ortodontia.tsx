@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { lerReais, reais } from '../lib/dinheiro';
+import { isoDia } from '../lib/formato';
 
 /** Aba de Ortodontia (módulo pago). Só aparece se a clínica tiver o módulo "orto" ligado. */
 
@@ -104,6 +105,11 @@ function NovoTratamento({ pacienteId, onCancelar, onSalvo }: { pacienteId: numbe
   const salvar = async (e: FormEvent) => {
     e.preventDefault();
     setErro('');
+    const valor = mensalidade.trim() ? lerReais(mensalidade) : 0;
+    if (valor === null) {
+      setErro('Mensalidade inválida. Use o formato 180,00.');
+      return;
+    }
     try {
       await api(`/pacientes/${pacienteId}/orto`, {
         method: 'POST',
@@ -113,7 +119,7 @@ function NovoTratamento({ pacienteId, onCancelar, onSalvo }: { pacienteId: numbe
           queixa: nulo(queixa),
           diagnostico: nulo(diagnostico),
           previsao_meses: previsao ? Number(previsao) : null,
-          mensalidade: lerReais(mensalidade) ?? 0,
+          mensalidade: valor,
           dia_vencimento: dia ? Number(dia) : null,
         },
       });
@@ -175,6 +181,7 @@ function CartaoTratamento({ t, onMudou }: { t: Tratamento; onMudou: () => void }
 
       {registrando || corrigindo ? (
         <NovaManutencao
+          key={corrigindo?.id ?? 'nova'}
           tratamentoId={t.id}
           corrige={corrigindo}
           onCancelar={() => { setRegistrando(false); setCorrigindo(null); }}
@@ -211,7 +218,7 @@ function CartaoTratamento({ t, onMudou }: { t: Tratamento; onMudou: () => void }
 }
 
 function NovaManutencao({ tratamentoId, corrige, onCancelar, onSalvo }: { tratamentoId: number; corrige: Manutencao | null; onCancelar: () => void; onSalvo: () => void }) {
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = isoDia(new Date()); // data local (toISOString seria UTC: depois das 21h já seria amanhã)
   const [f, setF] = useState({
     data: corrige?.data ?? hoje,
     fio_superior: corrige?.fio_superior ?? '',
@@ -221,6 +228,7 @@ function NovaManutencao({ tratamentoId, corrige, onCancelar, onSalvo }: { tratam
     procedimentos: corrige?.procedimentos ?? '',
     proximo_retorno: corrige?.proximo_retorno ?? '',
     higiene: corrige?.higiene ?? '',
+    observacao: corrige?.observacao ?? '',
   });
   const [erro, setErro] = useState('');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -240,6 +248,7 @@ function NovaManutencao({ tratamentoId, corrige, onCancelar, onSalvo }: { tratam
           procedimentos: nulo(f.procedimentos),
           proximo_retorno: f.proximo_retorno || null,
           higiene: f.higiene || null,
+          observacao: nulo(f.observacao),
           retifica_id: corrige?.id ?? null,
         },
       });
@@ -266,6 +275,7 @@ function NovaManutencao({ tratamentoId, corrige, onCancelar, onSalvo }: { tratam
         </div>
       </div>
       <label className="campo"><span>Procedimentos</span><textarea rows={3} value={f.procedimentos} onChange={set('procedimentos')} placeholder="Ativação, recolagem, IPR…" /></label>
+      <label className="campo"><span>Observação</span><textarea rows={2} value={f.observacao} onChange={set('observacao')} /></label>
       <label className="campo curto"><span>Próximo retorno</span><input type="date" value={f.proximo_retorno} onChange={set('proximo_retorno')} /></label>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <button type="submit" className="botao">{corrige ? 'Registrar correção' : 'Registrar manutenção'}</button>{' '}

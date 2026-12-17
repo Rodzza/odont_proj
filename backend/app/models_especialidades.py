@@ -50,20 +50,19 @@ def modulos_ligados(db: Session, clinica_id: int) -> set[str]:
 
 
 def modulos_da_clinica(db: Session, clinica_id: int) -> set[str]:
-    """O que a clínica pode usar agora: módulo ligado E plano que libera (Clínica ou Fundador).
-    Usado pelo frontend (GET /modulos) para decidir quais abas mostrar. Periodontia vem sempre."""
-    from .planos import recursos_da_clinica
-
-    recursos = recursos_da_clinica(db, clinica_id)
-    return {m for m in modulos_ligados(db, clinica_id) if m not in RECURSO_DO_MODULO or RECURSO_DO_MODULO[m] in recursos}
+    """Usado pelo frontend (GET /modulos) para decidir quais abas mostrar: os módulos ligados.
+    A aba aparece mesmo se o plano mudou, para o histórico continuar legível (só gravar exige o plano)."""
+    return modulos_ligados(db, clinica_id)
 
 
-def exige_modulo(modulo: str):
+def exige_modulo(modulo: str, leitura: bool = False):
     """Dependência FastAPI. Módulo desligado: 404 (a rota "não existe" para a clínica).
-    Módulo ligado mas o plano não inclui: 403 com o plano que libera (mesma regra do exige_recurso)."""
+    Para GRAVAR, o plano precisa incluir a especialidade (403 com o plano que libera). Para LER
+    (`leitura=True`), basta o módulo: prontuário já registrado continua visível se o plano mudar
+    ou a assinatura for suspensa."""
     from .planos import exige_recurso
 
-    checa_plano = exige_recurso(RECURSO_DO_MODULO[modulo]) if modulo in RECURSO_DO_MODULO else None
+    checa_plano = exige_recurso(RECURSO_DO_MODULO[modulo]) if modulo in RECURSO_DO_MODULO and not leitura else None
 
     def _checa(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)) -> Usuario:
         if modulo not in modulos_ligados(db, u.clinica_id):

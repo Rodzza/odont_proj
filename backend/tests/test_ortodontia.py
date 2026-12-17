@@ -62,10 +62,23 @@ def test_orto_exige_plano_clinica_e_perfil_dentista(client, auth):
     sec = _secretaria(client, auth)
     assert client.get(f"/pacientes/{pid}/orto", headers=sec).status_code == 403
     assert client.get("/modulos", headers=sec).status_code == 200  # a secretária ainda carrega as abas
+    tid = client.post(f"/pacientes/{pid}/orto", headers=auth, json={"aparelho": "autoligado", "diagnostico": "Classe II"}).json()["id"]
     definir_plano("ana@consultorio.com", "profissional")
-    assert client.get("/modulos", headers=auth).json() == ["perio"]
     r = client.post(f"/pacientes/{pid}/orto", headers=auth, json={"aparelho": "autoligado"})
     assert r.status_code == 403 and "Clínica" in r.json()["detail"]
-    definir_plano("ana@consultorio.com", "clinica")
+    assert client.post(f"/orto/{tid}/manutencoes", headers=auth, json={}).status_code == 403
+    # O histórico continua legível depois de trocar de plano (prontuário não some)
     assert client.get("/modulos", headers=auth).json() == ["orto", "perio"]
-    assert client.post(f"/pacientes/{pid}/orto", headers=auth, json={"aparelho": "autoligado"}).status_code == 201
+    r = client.get(f"/pacientes/{pid}/orto", headers=auth)
+    assert r.status_code == 200 and r.json()[0]["diagnostico"] == "Classe II"
+
+
+def test_editar_sem_mandar_campo_nao_apaga(client, auth):
+    ligar_modulo(CLINICA, "orto")
+    pid = paciente(client, auth)
+    t = client.post(f"/pacientes/{pid}/orto", headers=auth, json={"aparelho": "autoligado", "diagnostico": "Classe II", "queixa": "Dentes tortos"}).json()
+    client.post(f"/orto/{t['id']}/manutencoes", headers=auth, json={"data": "2026-10-01"})
+    r = client.put(f"/orto/{t['id']}", headers=auth, json={"aparelho": "autoligado", "status": "concluido", "removido_em": "2026-12-01"})
+    assert r.status_code == 200, r.text
+    t = r.json()
+    assert t["diagnostico"] == "Classe II" and t["queixa"] == "Dentes tortos" and t["instalado_em"] == "2026-10-01"
