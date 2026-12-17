@@ -7,17 +7,21 @@ import { AssistenteIA } from './AssistenteIA';
 import { ConsultaForm } from './ConsultaForm';
 import { Odontograma } from './Odontograma';
 import { Orcamentos } from './Orcamentos';
+import { Ortodontia } from './Ortodontia';
+import { useModulos } from '../lib/modulos';
 import { Periodontograma } from './Periodontograma';
 import { Termos } from './Termos';
 import { Tratamentos } from './Tratamentos';
 import { useRolagemHorizontal } from '../lib/useRolagemHorizontal';
 
-type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'orcamentos' | 'tratamentos' | 'termos' | 'anexos' | 'ia';
-const ABAS: { id: AbaFicha; rotulo: string }[] = [
+type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'ortodontia' | 'orcamentos' | 'tratamentos' | 'termos' | 'anexos' | 'ia';
+// Abas com `modulo` só aparecem se a clínica tiver a especialidade liberada (módulo ligado + plano Clínica).
+const ABAS: { id: AbaFicha; rotulo: string; modulo?: string }[] = [
   { id: 'dados', rotulo: 'Dados' },
   { id: 'anamnese', rotulo: 'Anamnese' },
   { id: 'odontograma', rotulo: 'Odontograma' },
   { id: 'periodontograma', rotulo: 'Periodontograma' },
+  { id: 'ortodontia', rotulo: 'Ortodontia', modulo: 'orto' },
   { id: 'orcamentos', rotulo: 'Orçamentos' },
   { id: 'tratamentos', rotulo: 'Tratamentos' },
   { id: 'termos', rotulo: 'Termos (TCLE)' },
@@ -130,6 +134,7 @@ function Ficha({ id, secretaria, ia, onVoltar, onEditar }: { id: number; secreta
   const [aba, setAba] = useState<AbaFicha>('dados');
   const abasRef = useRolagemHorizontal<HTMLDivElement>(aba);
   const [alertas, setAlertas] = useState<string[]>([]);
+  const modulos = useModulos();
 
   const carregar = useCallback(async () => {
     try {
@@ -209,7 +214,7 @@ function Ficha({ id, secretaria, ia, onVoltar, onEditar }: { id: number; secreta
       )}
 
       <div className="abas" role="tablist" aria-label="Prontuário" ref={abasRef}>
-        {ABAS.filter((a) => (!secretaria || ABAS_SECRETARIA.includes(a.id)) && (ia || a.id !== 'ia')).map((a) => (
+        {ABAS.filter((a) => (!secretaria || ABAS_SECRETARIA.includes(a.id)) && (!a.modulo || modulos.includes(a.modulo)) && (ia || a.id !== 'ia')).map((a) => (
           <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} className="aba" onClick={() => setAba(a.id)}>
             {a.rotulo}
           </button>
@@ -219,6 +224,7 @@ function Ficha({ id, secretaria, ia, onVoltar, onEditar }: { id: number; secreta
       {aba === 'anamnese' && <Anamnese pacienteId={p.id} onSalvo={(a) => setAlertas(a.alertas ?? [])} />}
       {aba === 'odontograma' && <Odontograma pacienteId={p.id} />}
       {aba === 'periodontograma' && <Periodontograma pacienteId={p.id} />}
+      {aba === 'ortodontia' && modulos.includes('orto') && <Ortodontia pacienteId={p.id} />}
       {aba === 'orcamentos' && <Orcamentos pacienteId={p.id} />}
       {aba === 'tratamentos' && <Tratamentos pacienteId={p.id} />}
       {aba === 'termos' && <Termos pacienteId={p.id} />}

@@ -19,6 +19,9 @@ Pedidos de reembolso (o reembolso em si é feito no painel da Stripe):
 
 Funil do onboarding por objetivo (conclusão, teste, configuração, 1ª vitória, pagantes):
      python -m app.cli funil
+
+Liberar/bloquear especialidade em stand-by (também precisa do plano Clínica ou Fundador):
+     python -m app.cli modulo --clinica "Consultório X" --modulo orto [--desligar]
 """
 import argparse
 import getpass
@@ -165,6 +168,24 @@ def responder_reembolso(pid: int, situacao: str) -> None:
         db.commit()
 
 
+def ligar_modulo(clinica: str, modulo: str, ativo: bool = True) -> None:
+    from .models_especialidades import MODULOS, ClinicaModulo
+
+    if modulo not in MODULOS:
+        raise ValueError(f"Módulo inválido. Use um de: {', '.join(MODULOS)}.")
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        c = db.scalar(select(Clinica).where(Clinica.nome == clinica))
+        if not c:
+            raise ValueError("Clínica não encontrada.")
+        m = db.scalar(select(ClinicaModulo).where(ClinicaModulo.clinica_id == c.id, ClinicaModulo.modulo == modulo))
+        if m:
+            m.ativo = ativo
+        else:
+            db.add(ClinicaModulo(clinica_id=c.id, modulo=modulo, ativo=ativo))
+        db.commit()
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -186,7 +207,18 @@ def main() -> None:
     rb = sub.add_parser("reembolsos")
     rb.add_argument("--id", type=int)
     rb.add_argument("--situacao")
+    m = sub.add_parser("modulo")
+    m.add_argument("--clinica", required=True)
+    m.add_argument("--modulo", required=True)
+    m.add_argument("--desligar", action="store_true")
     a = p.parse_args()
+    if a.cmd == "modulo":
+        try:
+            ligar_modulo(a.clinica, a.modulo, not a.desligar)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(f"Módulo {a.modulo} {'desligado' if a.desligar else 'ligado'} para {a.clinica}.")
+        return
     if a.cmd == "papel":
         try:
             definir_papel(a.email, a.papel)

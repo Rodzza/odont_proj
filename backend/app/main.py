@@ -13,6 +13,8 @@ from .routers import cadastro  # Criar conta (cadastro self-service)
 from .routers import permissoes  # o que o dentista libera para a secretária
 from .erros import LimiteCorpo, instalar_tratadores
 from .routers import ajuda, assinatura, auth, consentimento, consultas, financeiro, onboarding, pacientes, periodontograma, prontuario
+from . import models_especialidades  # noqa: F401  (tabelas das especialidades em stand-by)
+from .routers import ortodontia
 from .ia import vetores  # registra a tabela trecho_vetor
 from .routers import ia
 
@@ -62,10 +64,10 @@ def criar_app() -> FastAPI:
     def health():
         return {"ok": True}
 
-    for r in (auth.router, pacientes.router, consultas.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router, ia.router):
+    for r in (auth.router, pacientes.router, consultas.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router, ortodontia.router_modulos, ia.router):
         app.include_router(r)
     # Prontuário clínico e TCLE (dado de saúde): só o perfil dentista, conferido no servidor.
-    for r in (prontuario.router, periodontograma.router, consentimento.router, ia.router_clinico, ia.router_historico):
+    for r in (prontuario.router, periodontograma.router, consentimento.router, ortodontia.router, ia.router_clinico, ia.router_historico):
         app.include_router(r, dependencies=[Depends(exige_dentista)])
 
     app.include_router(cadastro.router)
