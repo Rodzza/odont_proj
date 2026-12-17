@@ -10,6 +10,7 @@ from .db import Base, engine
 from . import cancelamento, planos  # noqa: F401  (registra as tabelas assinatura, cancelamento e reembolso)
 from .lgpd import exige_dentista, proteger_tabelas
 from .routers import cadastro  # Criar conta (cadastro self-service)
+from .routers import permissoes  # o que o dentista libera para a secretária
 from .erros import LimiteCorpo, instalar_tratadores
 from .routers import ajuda, assinatura, auth, consentimento, consultas, financeiro, onboarding, pacientes, periodontograma, prontuario
 from .ia import vetores  # registra a tabela trecho_vetor
@@ -68,6 +69,7 @@ def criar_app() -> FastAPI:
         app.include_router(r, dependencies=[Depends(exige_dentista)])
 
     app.include_router(cadastro.router)
+    app.include_router(permissoes.router)
 
     # A busca entre pacientes precisa do pgvector. Se o banco não tiver a extensão, o resto do
     # sistema sobe normal e só a tabela trecho_vetor fica de fora (a busca responde erro).

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import auditar, usuario_atual
-from ..lgpd import exige_dentista
+from ..lgpd import exige_dentista, exige_edicao_financeira
 from ..models import Dente, Evolucao, ItemOrcamento, Orcamento, Paciente, Parcela, Procedimento, Usuario
 from ..schemas import (
     Aprovacao,
@@ -61,7 +61,7 @@ def listar_procedimentos(u: Usuario = Depends(usuario_atual), db: Session = Depe
 
 
 @router.post("/procedimentos", response_model=ProcedimentoOut, status_code=201)
-def criar_procedimento(dados: ProcedimentoIn, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def criar_procedimento(dados: ProcedimentoIn, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     p = Procedimento(clinica_id=u.clinica_id, **dados.model_dump())
     db.add(p)
     db.commit()
@@ -70,7 +70,7 @@ def criar_procedimento(dados: ProcedimentoIn, u: Usuario = Depends(usuario_atual
 
 
 @router.put("/procedimentos/{proc_id}", response_model=ProcedimentoOut)
-def editar_procedimento(proc_id: int, dados: ProcedimentoIn, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def editar_procedimento(proc_id: int, dados: ProcedimentoIn, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     p = db.get(Procedimento, proc_id)
     if not p or p.clinica_id != u.clinica_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Procedimento não encontrado.")
@@ -147,7 +147,7 @@ def sugerir_do_odontograma(paciente_id: int, u: Usuario = Depends(usuario_atual)
 
 
 @router.post("/pacientes/{paciente_id}/orcamentos", response_model=OrcamentoOut, status_code=201)
-def criar_orcamento(paciente_id: int, dados: OrcamentoIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def criar_orcamento(paciente_id: int, dados: OrcamentoIn, request: Request, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     _do_consultorio(db, u, paciente_id)
     _validar(dados)
     o = Orcamento(clinica_id=u.clinica_id, paciente_id=paciente_id, usuario_id=u.id, desconto=dados.desconto, observacoes=dados.observacoes)
@@ -161,7 +161,7 @@ def criar_orcamento(paciente_id: int, dados: OrcamentoIn, request: Request, u: U
 
 
 @router.put("/orcamentos/{orc_id}", response_model=OrcamentoOut)
-def editar_orcamento(orc_id: int, dados: OrcamentoIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def editar_orcamento(orc_id: int, dados: OrcamentoIn, request: Request, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     o = _orcamento(db, u, orc_id)
     if o.status != "aberto":
         raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para editar orçamento que ainda não foi aprovado nem recusado.")
@@ -193,7 +193,7 @@ def _mes_seguinte(d: date, k: int) -> date:
 
 
 @router.post("/orcamentos/{orc_id}/aprovar", response_model=OrcamentoOut)
-def aprovar(orc_id: int, dados: Aprovacao, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def aprovar(orc_id: int, dados: Aprovacao, request: Request, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     o = _orcamento(db, u, orc_id)
     if o.status != "aberto":
         raise HTTPException(status.HTTP_409_CONFLICT, "Este orçamento já foi decidido.")
@@ -216,7 +216,7 @@ def aprovar(orc_id: int, dados: Aprovacao, request: Request, u: Usuario = Depend
 
 
 @router.post("/orcamentos/{orc_id}/recusar", response_model=OrcamentoOut)
-def recusar(orc_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def recusar(orc_id: int, request: Request, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     o = _orcamento(db, u, orc_id)
     if o.status != "aberto":
         raise HTTPException(status.HTTP_409_CONFLICT, "Este orçamento já foi decidido.")
@@ -228,7 +228,7 @@ def recusar(orc_id: int, request: Request, u: Usuario = Depends(usuario_atual), 
 
 
 @router.post("/orcamentos/{orc_id}/cancelar", response_model=OrcamentoOut)
-def cancelar(orc_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def cancelar(orc_id: int, request: Request, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     """Desiste do tratamento aprovado: as parcelas em aberto deixam de ser cobradas; as pagas continuam registradas."""
     o = _orcamento(db, u, orc_id)
     if o.status != "aprovado":
@@ -244,7 +244,7 @@ def cancelar(orc_id: int, request: Request, u: Usuario = Depends(usuario_atual),
 
 
 @router.post("/orcamentos/{orc_id}/restante", response_model=OrcamentoOut, status_code=201)
-def orcamento_restante(orc_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def orcamento_restante(orc_id: int, request: Request, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     """Novo orçamento (em aberto) com o que não foi feito de um orçamento aprovado ou cancelado."""
     o = _orcamento(db, u, orc_id)
     if o.status not in ("aprovado", "cancelado"):
@@ -352,7 +352,7 @@ def _parcela(db: Session, u: Usuario, parcela_id: int) -> Parcela:
 
 
 @router.post("/parcelas/{parcela_id}/pagar", response_model=ParcelaOut)
-def pagar(parcela_id: int, dados: Pagamento, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def pagar(parcela_id: int, dados: Pagamento, request: Request, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     p = _parcela(db, u, parcela_id)
     if p.cancelada:
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta parcela foi cancelada.")
@@ -366,7 +366,7 @@ def pagar(parcela_id: int, dados: Pagamento, request: Request, u: Usuario = Depe
 
 
 @router.post("/parcelas/{parcela_id}/estornar", response_model=ParcelaOut)
-def estornar(parcela_id: int, dados: Estorno, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def estornar(parcela_id: int, dados: Estorno, request: Request, u: Usuario = Depends(exige_edicao_financeira), db: Session = Depends(get_db)):
     p = _parcela(db, u, parcela_id)
     if not p.pago_em:
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta parcela não está paga.")
