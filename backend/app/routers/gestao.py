@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..db import get_db
+from ..planos import exige_recurso
 from ..deps import auditar, usuario_atual
 from ..models import Consulta, ItemOrcamento, Orcamento, Parcela, Procedimento, StatusConsulta, Usuario
 from ..models_gestao import CATEGORIAS_DESPESA, ConsultaValor, Despesa, Material, MaterialProcedimento
@@ -24,6 +25,11 @@ from ..schemas import FORMAS_PAGAMENTO
 from .financeiro import _procedimentos
 
 router = APIRouter(tags=["gestao"])
+
+# Recursos pagos (backend/app/planos.py): painel e despesas = Profissional; materiais = Profissional.
+# Valor/recebimento da consulta é contas a receber, que todo plano tem.
+PAINEL = exige_recurso("painel_financeiro")
+MATERIAIS = exige_recurso("materiais")
 
 MAX_VALOR = 1_000_000_00  # R$ 1 milhão
 
@@ -278,7 +284,7 @@ def _consulta(db: Session, u: Usuario, consulta_id: int) -> Consulta:
 
 
 @router.get("/despesas", response_model=list[DespesaOut])
-def listar_despesas(mes: str | None = None, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def listar_despesas(mes: str | None = None, u: Usuario = Depends(PAINEL), db: Session = Depends(get_db)):
     """Despesas que pesam no mês: as avulsas do mês e as recorrentes em vigor."""
     return despesas_do_mes(db, u.clinica_id, _mes(mes))
 
@@ -291,7 +297,7 @@ def _despesa(db: Session, u: Usuario, despesa_id: int) -> Despesa:
 
 
 @router.post("/despesas", response_model=DespesaOut, status_code=201)
-def criar_despesa(dados: DespesaIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def criar_despesa(dados: DespesaIn, request: Request, u: Usuario = Depends(PAINEL), db: Session = Depends(get_db)):
     d = Despesa(clinica_id=u.clinica_id, **dados.model_dump())
     db.add(d)
     db.flush()
@@ -302,7 +308,7 @@ def criar_despesa(dados: DespesaIn, request: Request, u: Usuario = Depends(usuar
 
 
 @router.put("/despesas/{despesa_id}", response_model=DespesaOut)
-def editar_despesa(despesa_id: int, dados: DespesaIn, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def editar_despesa(despesa_id: int, dados: DespesaIn, request: Request, u: Usuario = Depends(PAINEL), db: Session = Depends(get_db)):
     d = _despesa(db, u, despesa_id)
     for k, v in dados.model_dump().items():
         setattr(d, k, v)
@@ -313,7 +319,7 @@ def editar_despesa(despesa_id: int, dados: DespesaIn, request: Request, u: Usuar
 
 
 @router.post("/despesas/{despesa_id}/excluir", status_code=204)
-def excluir_despesa(despesa_id: int, request: Request, mes: str | None = None, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def excluir_despesa(despesa_id: int, request: Request, mes: str | None = None, u: Usuario = Depends(PAINEL), db: Session = Depends(get_db)):
     """Avulsa: apaga. Recorrente: para de contar a partir do mês informado (os meses anteriores ficam como estavam)."""
     d = _despesa(db, u, despesa_id)
     ini = _mes(mes)
@@ -337,12 +343,12 @@ def _material(db: Session, u: Usuario, material_id: int) -> Material:
 
 
 @router.get("/materiais", response_model=list[MaterialOut])
-def listar_materiais(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def listar_materiais(u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
     return db.scalars(select(Material).where(Material.clinica_id == u.clinica_id).order_by(Material.ativo.desc(), Material.nome))
 
 
 @router.post("/materiais", response_model=MaterialOut, status_code=201)
-def criar_material(dados: MaterialIn, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def criar_material(dados: MaterialIn, u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
     m = Material(clinica_id=u.clinica_id, **dados.model_dump())
     db.add(m)
     db.commit()
@@ -351,7 +357,7 @@ def criar_material(dados: MaterialIn, u: Usuario = Depends(usuario_atual), db: S
 
 
 @router.put("/materiais/{material_id}", response_model=MaterialOut)
-def editar_material(material_id: int, dados: MaterialIn, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def editar_material(material_id: int, dados: MaterialIn, u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
     m = _material(db, u, material_id)
     for k, v in dados.model_dump().items():
         setattr(m, k, v)
@@ -361,7 +367,7 @@ def editar_material(material_id: int, dados: MaterialIn, u: Usuario = Depends(us
 
 
 @router.post("/materiais/{material_id}/compra", response_model=MaterialOut)
-def comprar_material(material_id: int, dados: Compra, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def comprar_material(material_id: int, dados: Compra, request: Request, u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
     m = _material(db, u, material_id)
     m.estoque = round(m.estoque + dados.quantidade, 3)
     if dados.valor_total:
@@ -391,13 +397,13 @@ def _ficha_out(db: Session, u: Usuario, proc_id: int) -> list[FichaItemOut]:
 
 
 @router.get("/procedimentos/{proc_id}/materiais", response_model=list[FichaItemOut])
-def ficha_tecnica(proc_id: int, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def ficha_tecnica(proc_id: int, u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
     _procedimento(db, u, proc_id)
     return _ficha_out(db, u, proc_id)
 
 
 @router.put("/procedimentos/{proc_id}/materiais", response_model=list[FichaItemOut])
-def salvar_ficha(proc_id: int, itens: list[FichaItem], u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def salvar_ficha(proc_id: int, itens: list[FichaItem], u: Usuario = Depends(MATERIAIS), db: Session = Depends(get_db)):
     """Substitui a lista de materiais que o procedimento gasta."""
     _procedimento(db, u, proc_id)
     if len({i.material_id for i in itens}) != len(itens):
@@ -500,7 +506,7 @@ def painel(
     mes: str | None = None,
     margem: int = Query(30, ge=0, le=90, description="Margem desejada sobre o preço, em %"),
     atendimentos: int | None = Query(None, ge=1, le=10_000, description="Atendimentos por mês para dividir as despesas fixas"),
-    u: Usuario = Depends(usuario_atual),
+    u: Usuario = Depends(PAINEL),
     db: Session = Depends(get_db),
 ):
     ini = _mes(mes)

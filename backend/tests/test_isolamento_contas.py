@@ -69,7 +69,13 @@ def _popular_a(client, a):
     termo = client.post(f"/pacientes/{pid}/termos", json={"titulo": "TCLE Secreto A", "texto": "Consentimento Secreto A do paciente.", "orcamento_id": orc["id"]}, headers=a).json()["id"]
     assinatura = client.post(f"/termos/{termo}/assinatura", json=ASSINATURA, headers=a).json()["id"]
     client.post(f"/evolucoes/{evo2}/assinatura", json=ASSINATURA, headers=a)
+    # Painel financeiro (PR 11): despesa, material com ficha técnica e valor de consulta
+    desp = client.post("/despesas", json={"descricao": "Despesa Secreta A", "categoria": "outros", "valor": 1000, "data": date.today().isoformat()}, headers=a).json()["id"]
+    mat = client.post("/materiais", json={"nome": "Material Secreto A", "custo": 500}, headers=a).json()["id"]
+    client.put(f"/procedimentos/{proc}/materiais", json=[{"material_id": mat, "quantidade": 1}], headers=a)
+    client.put(f"/consultas/{cid}/valor", json={"procedimento_id": proc, "valor": 12345}, headers=a)
     ids = {
+        "despesa_id": desp, "material_id": mat,
         "paciente_id": pid, "evolucao_id": evo, "termo_id": termo, "assinatura_id": assinatura, "consulta_id": cid, "proc_id": proc, "orc_id": orc2, "item_id": trat,
         "parcela_id": apr["parcelas"][0]["id"], "exame_id": exame, "anexo_id": anexo, "numero": 16, "evo": evo,
     }
@@ -97,6 +103,11 @@ CORPOS = {
     "/pacientes/{paciente_id}/termos": {"titulo": "Invasor", "texto": "Texto do invasor com mais de vinte letras"},
     "/evolucoes/{evolucao_id}/assinatura": ASSINATURA,
     "/termos/{termo_id}/assinatura": ASSINATURA,
+    "/despesas/{despesa_id}": {"descricao": "Invasor", "categoria": "outros", "valor": 1, "data": date.today().isoformat()},
+    "/materiais/{material_id}": {"nome": "Invasor", "custo": 1},
+    "/materiais/{material_id}/compra": {"quantidade": 1, "data": date.today().isoformat()},
+    "/consultas/{consulta_id}/valor": {"valor": 1},
+    "/consultas/{consulta_id}/receber": {"forma": "pix", "pago_em": date.today().isoformat()},
 }
 
 
@@ -109,6 +120,7 @@ def _foto(client, a, ids):
         f"/pacientes/{pid}/evolucoes", f"/pacientes/{pid}/odontograma", f"/pacientes/{pid}/periodontogramas",
         f"/pacientes/{pid}/anexos", "/onboarding", f"/pacientes/{pid}/termos", "/termos/modelo",
         f"/termos/{ids['termo_id']}", f"/assinaturas/{ids['assinatura_id']}/imagem",
+        "/despesas", "/materiais", f"/procedimentos/{ids['proc_id']}/materiais", f"/consultas/{ids['consulta_id']}/valor", "/painel",
     ]
     foto = {}
     for u in urls:
@@ -168,7 +180,7 @@ def test_outro_consultorio_nao_le_nem_altera_nada(client):
     for m, p in _rotas():
         if m == "GET" and "{" not in p and (m, p) not in PUBLICAS:
             r = client.get(p + ("?de=2026-12-01&ate=2026-12-31" if p == "/consultas" else ""), headers=b)
-            assert "Secreto A" not in r.text and "Proc A" not in r.text, (p, r.text)
+            assert "Secreto A" not in r.text and "Secreta A" not in r.text and "Proc A" not in r.text, (p, r.text)
 
     # B tenta criar coisa sua apontando para o paciente de A
     r = client.post("/consultas", json={"paciente_id": ids["paciente_id"], "inicio": "2026-12-12T09:00", "duracao_min": 30}, headers=b)

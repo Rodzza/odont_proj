@@ -169,3 +169,36 @@ def test_painel_materiais_a_comprar_e_preco_viavel(client, auth):
 def test_mes_invalido(client, auth):
     assert client.get("/painel?mes=2026-13", headers=auth).status_code == 422
     assert client.get("/painel?mes=abc", headers=auth).status_code == 422
+
+
+def test_painel_e_materiais_exigem_plano_profissional(client, auth):
+    """Painel financeiro, despesas e materiais = plano Profissional (ou acima); valor da consulta é de todo plano."""
+    from app.cli import definir_plano
+
+    hoje = date.today()
+    pid = _paciente(client, auth)
+    cid = _consulta(client, auth, pid, hoje)
+    definir_plano("ana@consultorio.com", "essencial")
+    for m, url, corpo in [
+        ("GET", "/painel", None), ("GET", "/despesas", None), ("GET", "/materiais", None),
+        ("POST", "/despesas", {"descricao": "Luz", "categoria": "contas", "valor": 100, "data": str(hoje)}),
+        ("POST", "/materiais", {"nome": "Resina", "custo": 100}),
+    ]:
+        r = client.request(m, url, headers=auth, json=corpo)
+        assert r.status_code == 403 and "Profissional" in r.json()["detail"], (url, r.status_code)
+    assert client.put(f"/consultas/{cid}/valor", headers=auth, json={"valor": 15000}).status_code == 200
+    definir_plano("ana@consultorio.com", "profissional")
+    assert client.get("/painel", headers=auth).status_code == 200
+    assert client.post("/materiais", headers=auth, json={"nome": "Resina", "custo": 100}).status_code == 201
+
+
+def test_painel_nao_soma_dinheiro_de_outro_consultorio(client, auth):
+    hoje = date.today()
+    pid = _paciente(client, auth)
+    cid = _consulta(client, auth, pid, hoje, status="confirmada")
+    client.put(f"/consultas/{cid}/valor", headers=auth, json={"valor": 987654})
+    client.post("/despesas", headers=auth, json={"descricao": "Aluguel", "categoria": "aluguel", "valor": 555555, "data": str(hoje)})
+    b = entrar(client, "bia@outro.com", "Clínica B")
+    r = client.get(f"/painel?mes={_mes(hoje)}", headers=b)
+    assert r.status_code == 200
+    assert "987654" not in r.text and "555555" not in r.text

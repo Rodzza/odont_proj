@@ -17,10 +17,14 @@ const ABAS: [AbaFinanceiro, string][] = [
   ['precos', 'Tabela de preços'],
 ];
 
-export function Financeiro({ clinica }: { clinica: string }) {
+/** Painel, despesas e materiais são do plano Profissional (o servidor também bloqueia). */
+const PAGAS: Partial<Record<AbaFinanceiro, 'painel' | 'materiais'>> = { painel: 'painel', despesas: 'painel', materiais: 'materiais' };
+
+export function Financeiro({ clinica, painel = true, materiais = true }: { clinica: string; painel?: boolean; materiais?: boolean }) {
+  const liberado = (id: AbaFinanceiro) => PAGAS[id] === undefined || (PAGAS[id] === 'painel' ? painel : materiais);
   const [mes, setMes] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [res, setRes] = useState<ResumoFinanceiro | null>(null);
-  const [aba, setAba] = useState<AbaFinanceiro>('painel');
+  const [aba, setAba] = useState<AbaFinanceiro>(painel ? 'painel' : 'receber');
   const [pagando, setPagando] = useState<ContaReceber | null>(null);
   const [erro, setErro] = useState('');
 
@@ -46,7 +50,7 @@ export function Financeiro({ clinica }: { clinica: string }) {
       </header>
 
       <div className="abas" role="tablist" aria-label="Financeiro">
-        {ABAS.map(([id, nome]) => (
+        {ABAS.filter(([id]) => liberado(id)).map(([id, nome]) => (
           <button key={id} type="button" role="tab" className="aba" aria-selected={aba === id} onClick={() => setAba(id)}>
             {nome}
           </button>
@@ -102,9 +106,9 @@ export function Financeiro({ clinica }: { clinica: string }) {
         </>
       )}
       {aba === 'precos' && <TabelaPrecos />}
-      {aba === 'painel' && <PainelDoMes mes={mes} onMes={setMes} onIrPara={setAba} />}
-      {aba === 'despesas' && <Despesas mes={mes} onMes={setMes} />}
-      {aba === 'materiais' && <Materiais />}
+      {aba === 'painel' && painel && <PainelDoMes mes={mes} onMes={setMes} onIrPara={setAba} />}
+      {aba === 'despesas' && painel && <Despesas mes={mes} onMes={setMes} />}
+      {aba === 'materiais' && materiais && <Materiais />}
 
       {pagando && (
         <Receber

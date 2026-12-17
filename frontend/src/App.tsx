@@ -231,7 +231,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
         {aba === 'inicio' && perfil?.concluido && <Inicio perfil={perfil} nome={sessao.nome} irPara={setAba} retomar={retomar} />}
         {aba === 'agenda' && <Agenda clinica={sessao.clinica} />}
         {aba === 'pacientes' && <Pacientes secretaria={sessao.papel === 'secretaria'} />}
-        {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} />}
+        {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} painel={temRecurso(plano, 'painel_financeiro')} materiais={temRecurso(plano, 'materiais')} />}
         {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} secretaria={sessao.papel === 'secretaria'} />}
         {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
         <Rodape compacto />
