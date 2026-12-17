@@ -1,7 +1,8 @@
 """Ortodontia (módulo pago, em stand-by).
 
-Toda rota exige o módulo "orto" ligado para a clínica; sem ele responde 404,
-então para os testadores a aba simplesmente não existe.
+Toda rota exige o módulo "orto" ligado para a clínica (sem ele, 404: para os testadores a aba
+simplesmente não existe) E o plano Clínica/Fundador (recurso "ortodontia"; sem ele, 403).
+É prontuário clínico: só o perfil dentista (main.py inclui com exige_dentista).
 """
 from datetime import date, datetime
 from typing import Literal
@@ -17,7 +18,8 @@ from ..models import Usuario
 from ..models_especialidades import ManutencaoOrto, TratamentoOrto, exige_modulo, modulos_da_clinica
 from .pacientes import _do_consultorio
 
-router = APIRouter(tags=["ortodontia"])
+router = APIRouter(tags=["ortodontia"])  # prontuário de orto: main.py inclui com exige_dentista
+router_modulos = APIRouter(tags=["ortodontia"])  # /modulos: qualquer perfil (decide as abas)
 orto = exige_modulo("orto")
 
 Aparelho = Literal["fixo_metalico", "fixo_estetico", "autoligado", "alinhador", "movel"]
@@ -124,7 +126,7 @@ def _out(t: TratamentoOrto, autores: dict[int, str], hoje: date | None = None) -
 # ---------- Rotas ----------
 
 
-@router.get("/modulos", response_model=list[str])
+@router_modulos.get("/modulos", response_model=list[str])
 def modulos(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     """O frontend usa para decidir quais abas de especialidade mostrar."""
     return sorted(modulos_da_clinica(db, u.clinica_id))

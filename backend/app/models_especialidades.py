@@ -37,20 +37,39 @@ class ClinicaModulo(Base):
     __table_args__ = (Index("ix_clinica_modulo", "clinica_id", "modulo", unique=True),)
 
 
-def modulos_da_clinica(db: Session, clinica_id: int) -> set[str]:
-    """Usado pelo frontend (GET /me) para decidir quais abas mostrar. Periodontia vem sempre."""
+# Módulo -> recurso do plano que o libera (backend/app/planos.py). Periodontia é de todo plano.
+RECURSO_DO_MODULO = {"orto": "ortodontia", "implante": "implantodontia"}
+
+
+def modulos_ligados(db: Session, clinica_id: int) -> set[str]:
+    """Módulos ligados para a clínica (stand-by: só quem o suporte ligou pela CLI)."""
     ativos = db.scalars(
         select(ClinicaModulo.modulo).where(ClinicaModulo.clinica_id == clinica_id, ClinicaModulo.ativo.is_(True))
     )
     return {"perio", *ativos}
 
 
+def modulos_da_clinica(db: Session, clinica_id: int) -> set[str]:
+    """O que a clínica pode usar agora: módulo ligado E plano que libera (Clínica ou Fundador).
+    Usado pelo frontend (GET /modulos) para decidir quais abas mostrar. Periodontia vem sempre."""
+    from .planos import recursos_da_clinica
+
+    recursos = recursos_da_clinica(db, clinica_id)
+    return {m for m in modulos_ligados(db, clinica_id) if m not in RECURSO_DO_MODULO or RECURSO_DO_MODULO[m] in recursos}
+
+
 def exige_modulo(modulo: str):
-    """Dependência FastAPI: 404 se a clínica não tem o módulo (a rota 'não existe' para ela)."""
+    """Dependência FastAPI. Módulo desligado: 404 (a rota "não existe" para a clínica).
+    Módulo ligado mas o plano não inclui: 403 com o plano que libera (mesma regra do exige_recurso)."""
+    from .planos import exige_recurso
+
+    checa_plano = exige_recurso(RECURSO_DO_MODULO[modulo]) if modulo in RECURSO_DO_MODULO else None
 
     def _checa(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)) -> Usuario:
-        if modulo not in modulos_da_clinica(db, u.clinica_id):
+        if modulo not in modulos_ligados(db, u.clinica_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Não encontrado.")
+        if checa_plano:
+            checa_plano(u, db)
         return u
 
     return _checa

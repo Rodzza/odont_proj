@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { Rodape } from '../components/Rodape';
 import { api, type Sessao } from '../lib/api';
 
-export function Login({ onEntrar, aviso }: { onEntrar: (s: Sessao) => void; aviso?: string }) {
+export function Login({ onEntrar, aviso, aoCriarConta }: { onEntrar: (s: Sessao) => void; aviso?: string; aoCriarConta?: () => void }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
@@ -41,7 +42,17 @@ export function Login({ onEntrar, aviso }: { onEntrar: (s: Sessao) => void; avis
         <button type="submit" className="botao" disabled={enviando || !email || !senha}>
           {enviando ? 'Entrando…' : 'Entrar'}
         </button>
+        {aoCriarConta && (
+          <p className="login-convite">
+            Ainda não tem conta?{' '}
+            <button type="button" className="link" onClick={aoCriarConta}>Criar conta</button>
+          </p>
+        )}
+        <p className="muted pequeno login-legal">
+          Ao entrar, seus dados de acesso são tratados conforme a <a href="/#privacidade" target="_blank" rel="noopener">Política de Privacidade</a>.
+        </p>
       </form>
+      <Rodape />
     </div>
   );
 }

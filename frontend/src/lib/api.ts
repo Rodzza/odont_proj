@@ -1,4 +1,10 @@
-/** Cliente da API. O token fica no aparelho e expira no servidor (12 h). */
+/**
+ * Cliente da API. O token expira no servidor (12 h).
+ *
+ * A sessão fica no sessionStorage, que é de cada aba: abrir o link do sistema
+ * numa aba nova (ou noutro aparelho) sempre cai na tela de login. Fechar a aba
+ * encerra a sessão naquele lugar. Nada da sessão vai na URL.
+ */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '/api';
 const KEY = 'odonto.sessao';
 
@@ -6,11 +12,21 @@ export interface Sessao {
   token: string;
   nome: string;
   clinica: string;
+  /** dentista | secretaria. Secretária não vê o prontuário clínico (o servidor também bloqueia). */
+  papel?: string;
+}
+
+// Versões antigas guardavam a sessão no localStorage (compartilhado por todas as
+// abas e mantido depois de fechar o navegador). Apaga o que tiver sobrado.
+try {
+  localStorage.removeItem(KEY);
+} catch {
+  /* sem armazenamento */
 }
 
 export const lerSessao = (): Sessao | null => {
   try {
-    const s = localStorage.getItem(KEY);
+    const s = sessionStorage.getItem(KEY);
     return s ? (JSON.parse(s) as Sessao) : null;
   } catch {
     return null;
@@ -18,8 +34,8 @@ export const lerSessao = (): Sessao | null => {
 };
 export const salvarSessao = (s: Sessao | null) => {
   try {
-    if (s) localStorage.setItem(KEY, JSON.stringify(s));
-    else localStorage.removeItem(KEY);
+    if (s) sessionStorage.setItem(KEY, JSON.stringify(s));
+    else sessionStorage.removeItem(KEY);
   } catch {
     /* sem armazenamento: sessão só na memória */
   }
@@ -65,6 +81,15 @@ export async function api<T>(caminho: string, opcoes: { method?: string; body?: 
   }
   if (!r.ok) throw new ApiError(r.status, mensagem(corpo, r.status));
   return corpo as T;
+}
+
+/** Logo da clínica como endereço local (blob). null = sem logo. */
+export async function lerLogo(): Promise<string | null> {
+  const sessao = lerSessao();
+  if (!sessao) return null;
+  const r = await fetch(`${BASE}/clinica/logo`, { headers: { Authorization: `Bearer ${sessao.token}` } });
+  if (!r.ok) return null;
+  return URL.createObjectURL(await r.blob());
 }
 
 // Tipos da API

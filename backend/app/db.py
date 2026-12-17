@@ -17,7 +17,8 @@ def _engine():
     elif url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+psycopg://", 1)
     args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    return create_engine(url, connect_args=args, pool_pre_ping=True)
+    # hide_parameters: num erro de SQL, o log não mostra os valores (nome, CPF, texto clínico do paciente).
+    return create_engine(url, connect_args=args, pool_pre_ping=True, hide_parameters=True)
 
 
 engine = _engine()

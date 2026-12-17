@@ -1,18 +1,30 @@
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import Base, engine
+from . import cancelamento, planos  # noqa: F401  (registra as tabelas assinatura, cancelamento e reembolso)
+from .lgpd import exige_dentista, proteger_tabelas
+from .routers import cadastro  # Criar conta (cadastro self-service)
+from .erros import LimiteCorpo, instalar_tratadores
+from .routers import ajuda, assinatura, auth, consentimento, consultas, financeiro, onboarding, pacientes, periodontograma, prontuario
 from . import models_especialidades  # noqa: F401  (tabelas das especialidades em stand-by)
-from .routers import auth, consultas, financeiro, ortodontia, pacientes, periodontograma, prontuario
+from .routers import ortodontia
 
 
 def criar_app() -> FastAPI:
     cfg = settings()
     if not cfg.secret_key or (cfg.ambiente == "prod" and len(cfg.secret_key) < 32):
         raise RuntimeError("Defina SECRET_KEY (32+ caracteres em produção) antes de subir o servidor.")
+    if cfg.armazenamento == "supabase" and not (cfg.supabase_url and cfg.supabase_service_key):
+        raise RuntimeError("ARMAZENAMENTO=supabase exige SUPABASE_URL e SUPABASE_SERVICE_KEY.")
 
-    app = FastAPI(title=f"{cfg.app_name} API", docs_url=None if cfg.ambiente == "prod" else "/docs", redoc_url=None)
+    prod = cfg.ambiente == "prod"
+    # Em produção não publica documentação nem o esquema da API (/docs e /openapi.json).
+    app = FastAPI(
+        title=f"{cfg.app_name} API", docs_url=None if prod else "/docs", redoc_url=None,
+        openapi_url=None if prod else "/openapi.json",
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.origens,
@@ -21,6 +33,12 @@ def criar_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
 
+    # Corta requisição grande ANTES de qualquer parsing ou autenticação, pelo Content-Length e também
+    # contando os bytes de corpo enviado em pedaços (chunked, sem Content-Length). O maior corpo
+    # legítimo é um anexo (anexo_max_mb) com folga para o envelope multipart.
+    app.add_middleware(LimiteCorpo, maximo=(cfg.anexo_max_mb + 2) * 1024 * 1024)
+    instalar_tratadores(app, cfg.origens)
+
     @app.middleware("http")
     async def cabecalhos_seguranca(request: Request, call_next):
         resp = await call_next(request)
@@ -28,16 +46,27 @@ def criar_app() -> FastAPI:
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Cache-Control"] = "no-store"  # dado de saúde não fica em cache
+        # HTTPS obrigatório por 2 anos (ignorado em http/localhost, onde não há TLS).
+        resp.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+        # A API só devolve JSON e arquivos consumidos via fetch; nada deve ser carregado ou embutido.
+        resp.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), interest-cohort=()"
         return resp
 
     @app.get("/health")
     def health():
         return {"ok": True}
 
-    for r in (auth.router, pacientes.router, consultas.router, prontuario.router, periodontograma.router, financeiro.router, ortodontia.router):
+    for r in (auth.router, pacientes.router, consultas.router, financeiro.router, assinatura.router, ajuda.router, onboarding.router, ortodontia.router_modulos):
         app.include_router(r)
+    # Prontuário clínico e TCLE (dado de saúde): só o perfil dentista, conferido no servidor.
+    for r in (prontuario.router, periodontograma.router, consentimento.router, ortodontia.router):
+        app.include_router(r, dependencies=[Depends(exige_dentista)])
+
+    app.include_router(cadastro.router)
 
     Base.metadata.create_all(engine)
+    proteger_tabelas(engine)  # Supabase: RLS ligado em toda tabela (inclusive as novas)
     return app
 
 

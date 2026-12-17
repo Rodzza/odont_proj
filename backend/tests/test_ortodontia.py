@@ -50,3 +50,22 @@ def test_modulo_de_uma_clinica_nao_vaza_para_outra(client, auth):
     ligar_modulo("Outro Consultório", "orto")
     assert client.get(f"/orto/{tid}", headers=outra).status_code in (404, 405)
     assert client.post(f"/orto/{tid}/manutencoes", headers=outra, json={}).status_code == 404
+
+
+def test_orto_exige_plano_clinica_e_perfil_dentista(client, auth):
+    """Módulo ligado não basta: o plano precisa incluir ortodontia; e secretária não vê prontuário de orto."""
+    from app.cli import definir_plano
+    from test_privacidade_lgpd import _secretaria
+
+    ligar_modulo(CLINICA, "orto")
+    pid = paciente(client, auth)
+    sec = _secretaria(client, auth)
+    assert client.get(f"/pacientes/{pid}/orto", headers=sec).status_code == 403
+    assert client.get("/modulos", headers=sec).status_code == 200  # a secretária ainda carrega as abas
+    definir_plano("ana@consultorio.com", "profissional")
+    assert client.get("/modulos", headers=auth).json() == ["perio"]
+    r = client.post(f"/pacientes/{pid}/orto", headers=auth, json={"aparelho": "autoligado"})
+    assert r.status_code == 403 and "Clínica" in r.json()["detail"]
+    definir_plano("ana@consultorio.com", "clinica")
+    assert client.get("/modulos", headers=auth).json() == ["orto", "perio"]
+    assert client.post(f"/pacientes/{pid}/orto", headers=auth, json={"aparelho": "autoligado"}).status_code == 201

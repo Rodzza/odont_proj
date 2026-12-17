@@ -9,10 +9,12 @@ import { Orcamentos } from './Orcamentos';
 import { Ortodontia } from './Ortodontia';
 import { useModulos } from '../lib/modulos';
 import { Periodontograma } from './Periodontograma';
+import { Termos } from './Termos';
 import { Tratamentos } from './Tratamentos';
+import { useRolagemHorizontal } from '../lib/useRolagemHorizontal';
 
-type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'ortodontia' | 'orcamentos' | 'tratamentos' | 'anexos';
-// Abas com `modulo` só aparecem se a clínica tiver a especialidade liberada.
+type AbaFicha = 'dados' | 'anamnese' | 'odontograma' | 'periodontograma' | 'ortodontia' | 'orcamentos' | 'tratamentos' | 'termos' | 'anexos';
+// Abas com `modulo` só aparecem se a clínica tiver a especialidade liberada (módulo ligado + plano Clínica).
 const ABAS: { id: AbaFicha; rotulo: string; modulo?: string }[] = [
   { id: 'dados', rotulo: 'Dados' },
   { id: 'anamnese', rotulo: 'Anamnese' },
@@ -21,17 +23,20 @@ const ABAS: { id: AbaFicha; rotulo: string; modulo?: string }[] = [
   { id: 'ortodontia', rotulo: 'Ortodontia', modulo: 'orto' },
   { id: 'orcamentos', rotulo: 'Orçamentos' },
   { id: 'tratamentos', rotulo: 'Tratamentos' },
+  { id: 'termos', rotulo: 'Termos (TCLE)' },
   { id: 'anexos', rotulo: 'Anexos' },
 ];
+/** Abas que a secretária vê: o prontuário clínico (dado de saúde) é só do dentista, e o servidor também bloqueia. */
+const ABAS_SECRETARIA: AbaFicha[] = ['dados', 'orcamentos'];
 
 type Tela = { tipo: 'lista' } | { tipo: 'novo' } | { tipo: 'ficha'; id: number } | { tipo: 'editar'; paciente: Paciente };
 
-export function Pacientes() {
+export function Pacientes({ secretaria = false }: { secretaria?: boolean }) {
   const [tela, setTela] = useState<Tela>({ tipo: 'lista' });
   if (tela.tipo === 'novo') return <PacienteForm onCancelar={() => setTela({ tipo: 'lista' })} onSalvo={(p) => setTela({ tipo: 'ficha', id: p.id })} />;
   if (tela.tipo === 'editar')
     return <PacienteForm paciente={tela.paciente} onCancelar={() => setTela({ tipo: 'ficha', id: tela.paciente.id })} onSalvo={(p) => setTela({ tipo: 'ficha', id: p.id })} />;
-  if (tela.tipo === 'ficha') return <Ficha id={tela.id} onVoltar={() => setTela({ tipo: 'lista' })} onEditar={(p) => setTela({ tipo: 'editar', paciente: p })} />;
+  if (tela.tipo === 'ficha') return <Ficha id={tela.id} secretaria={secretaria} onVoltar={() => setTela({ tipo: 'lista' })} onEditar={(p) => setTela({ tipo: 'editar', paciente: p })} />;
   return <Lista onNovo={() => setTela({ tipo: 'novo' })} onAbrir={(id) => setTela({ tipo: 'ficha', id })} />;
 }
 
@@ -118,12 +123,13 @@ function Lista({ onNovo, onAbrir }: { onNovo: () => void; onAbrir: (id: number) 
   );
 }
 
-function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; onEditar: (p: Paciente) => void }) {
+function Ficha({ id, secretaria, onVoltar, onEditar }: { id: number; secretaria: boolean; onVoltar: () => void; onEditar: (p: Paciente) => void }) {
   const [p, setP] = useState<Paciente | null>(null);
   const [consultas, setConsultas] = useState<Consulta[]>([]);
   const [erro, setErro] = useState('');
   const [marcando, setMarcando] = useState(false);
   const [aba, setAba] = useState<AbaFicha>('dados');
+  const abasRef = useRolagemHorizontal<HTMLDivElement>(aba);
   const [alertas, setAlertas] = useState<string[]>([]);
   const modulos = useModulos();
 
@@ -133,7 +139,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
       const [pac, cons, anam] = await Promise.all([
         api<Paciente>(`/pacientes/${id}`),
         api<Consulta[]>(`/consultas?de=${isoDia(somaDias(hoje, -31))}&ate=${isoDia(somaDias(hoje, 31))}&paciente_id=${id}`),
-        api<AnamneseDados>(`/pacientes/${id}/anamnese`),
+        secretaria ? Promise.resolve({ alertas: [] } as unknown as AnamneseDados) : api<AnamneseDados>(`/pacientes/${id}/anamnese`),
       ]);
       setP(pac);
       setConsultas(cons);
@@ -141,7 +147,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
     } catch (e) {
       setErro((e as Error).message);
     }
-  }, [id]);
+  }, [id, secretaria]);
 
   useEffect(() => {
     void carregar();
@@ -204,8 +210,8 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
         </div>
       )}
 
-      <div className="abas" role="tablist" aria-label="Prontuário">
-        {ABAS.filter((a) => !a.modulo || modulos.includes(a.modulo)).map((a) => (
+      <div className="abas" role="tablist" aria-label="Prontuário" ref={abasRef}>
+        {ABAS.filter((a) => (!secretaria || ABAS_SECRETARIA.includes(a.id)) && (!a.modulo || modulos.includes(a.modulo))).map((a) => (
           <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} className="aba" onClick={() => setAba(a.id)}>
             {a.rotulo}
           </button>
@@ -218,6 +224,7 @@ function Ficha({ id, onVoltar, onEditar }: { id: number; onVoltar: () => void; o
       {aba === 'ortodontia' && modulos.includes('orto') && <Ortodontia pacienteId={p.id} />}
       {aba === 'orcamentos' && <Orcamentos pacienteId={p.id} />}
       {aba === 'tratamentos' && <Tratamentos pacienteId={p.id} />}
+      {aba === 'termos' && <Termos pacienteId={p.id} />}
       {aba === 'anexos' && <Anexos pacienteId={p.id} />}
 
       {aba === 'dados' && (
