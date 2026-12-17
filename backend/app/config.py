@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     supabase_url: str = ""  # ex.: https://zzhxfsibznlznehaydsj.supabase.co
     supabase_bucket: str = "anexos"
     supabase_service_key: str = ""  # service_role; SÓ no servidor (Render), nunca no frontend
+    # IA (Claude). Sem a chave, as funções de IA respondem 503 e o resto do sistema segue normal.
+    anthropic_api_key: str = ""
+    ia_modelo: str = "claude-sonnet-5-5"        # resumo, chat, leitura de anexos, secretária
+    ia_modelo_rapido: str = "claude-haiku-5-5"  # triagem
+    # Busca entre pacientes (embeddings da Voyage AI + pgvector). Sem a chave, fica desligada.
+    voyage_api_key: str = ""
+    voyage_modelo: str = "voyage-3.5"
+    # Limite de custo: chamadas de IA por consultório a cada 24 h (triagem, chat, resumo, leitura, busca, secretária).
+    ia_limite_diario: int = 150
 
     @property
     def origens(self) -> list[str]:

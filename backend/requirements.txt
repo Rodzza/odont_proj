@@ -9,3 +9,6 @@ PyJWT==2.15.0
 python-multipart==0.0.31
 httpx==0.28.1
 stripe==17.1.0
+agno==3.2.1
+anthropic==2.14.0
+pgvector==0.5.1

@@ -199,3 +199,63 @@ export interface Tratamento {
   feito_em: string | null;
   criado_em: string;
 }
+
+// IA (Claude)
+export type CorTriagem = 'verde' | 'amarelo' | 'laranja' | 'vermelho';
+export interface Triagem {
+  cor: CorTriagem;
+  prazo: string;
+  motivo: string;
+  sinais_de_alerta: string[];
+  orientacao_paciente: string;
+}
+export interface LeituraAnexo {
+  tipo_documento: string;
+  resumo: string;
+  achados: string[];
+  texto_extraido: string;
+  pontos_para_conferir: string[];
+  qualidade: 'boa' | 'regular' | 'ruim';
+}
+export interface AnaliseIA<T = unknown> {
+  id: number;
+  tipo: 'triagem' | 'anexo' | 'resumo';
+  anexo_id: number | null;
+  entrada: string | null;
+  resultado: T;
+  modelo: string;
+  criado_em: string;
+}
+export interface FonteIA {
+  id: string;
+  titulo: string;
+  texto: string;
+}
+export interface ResumoIA {
+  resumo: string;
+  alertas: string[];
+  pendencias: string[];
+  historico: string[];
+  fontes: string[];
+  fontes_detalhe: FonteIA[];
+}
+export interface RespostaChatIA {
+  resposta: string;
+  fontes: string[];
+  sem_informacao: boolean;
+  fontes_detalhe: FonteIA[];
+}
+export interface MensagemIA {
+  papel: 'user' | 'assistant';
+  texto: string;
+}
+
+/** Histórico que vai para a IA: só as últimas trocas (o servidor aceita até 30 mensagens de até 4000 letras). */
+export const historicoParaIA = (msgs: MensagemIA[]): MensagemIA[] =>
+  msgs.slice(-12).map(({ papel, texto }) => ({ papel, texto: texto.slice(0, 4000) }));
+export interface BuscaIA {
+  resposta: string;
+  sem_informacao: boolean;
+  pacientes: { paciente_id: number; nome: string; motivo: string; fontes: string[] }[];
+  trechos: { id: string; paciente_id: number; paciente_nome: string; origem: string; texto: string; similaridade: number }[];
+}
