@@ -2,7 +2,8 @@
 
 Perfis (papel do usuário dentro do consultório):
 - dentista   (padrão) acesso a tudo do consultório, inclusive prontuário e assinatura.
-- secretaria agenda, cadastro de pacientes e financeiro. NÃO vê prontuário clínico (anamnese,
+- secretaria agenda, cadastro de pacientes e financeiro (VÊ tudo e lembra o paciente; ALTERAR valores só
+             se o dentista liberar em PermissaoSecretaria). NÃO vê prontuário clínico (anamnese,
              evolução, odontograma, periodontograma, anexos) nem mexe na assinatura.
 Usuário sem linha em `papel_usuario` é dentista (as contas que já existem não mudam).
 
@@ -17,7 +18,7 @@ import logging
 from datetime import datetime
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import DateTime, ForeignKey, Integer, String, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -60,6 +61,26 @@ class AceiteTermos(Base):
     aceito_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
 
+class PermissaoSecretaria(Base):
+    """O que o dentista liberou para a secretária do consultório. Sem linha = nada extra liberado.
+
+    altera_financeiro: a secretária SEMPRE vê o financeiro (contas a receber, quem está devendo);
+    gravar valores (preços, orçamentos, receber/estornar parcela ou consulta, despesas, materiais)
+    só com esta autorização do dentista.
+    """
+
+    __tablename__ = "permissao_secretaria"
+    clinica_id: Mapped[int] = mapped_column(ForeignKey("clinica.id"), primary_key=True)
+    altera_financeiro: Mapped[bool] = mapped_column(Boolean, default=False)
+    atualizado_por: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"))
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
+def secretaria_altera_financeiro(db: Session, clinica_id: int) -> bool:
+    p = db.get(PermissaoSecretaria, clinica_id)
+    return bool(p and p.altera_financeiro)
+
+
 def papel_de(db: Session, u: Usuario) -> str:
     p = db.get(PapelUsuario, u.id)
     return p.papel if p else DENTISTA
@@ -74,6 +95,16 @@ def exige_dentista(u: Usuario = Depends(usuario_atual), db: Session = Depends(ge
     """Prontuário clínico e assinatura: só o perfil dentista. Conferido no SERVIDOR, não só na tela."""
     if papel_de(db, u) != DENTISTA:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Seu perfil não tem acesso a esta parte. Peça ao dentista responsável.")
+    return u
+
+
+def exige_edicao_financeira(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)) -> Usuario:
+    """Gravar valores no financeiro: dentista sempre; secretária só se o dentista autorizou."""
+    if papel_de(db, u) == SECRETARIA and not secretaria_altera_financeiro(db, u.clinica_id):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Você pode ver o financeiro, mas alterar valores precisa de autorização do dentista.",
+        )
     return u
 
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, type ItemOrcamento, type Orcamento, type Parcela, type Procedimento } from '../lib/api';
 import { FORMAS, dataCurta, lerReais, paraCampo, reais } from '../lib/dinheiro';
 import { isoDia } from '../lib/formato';
+import { AVISO_SEM_PERMISSAO, usePermissaoFinanceiro } from '../lib/permissoes';
 
 const ROTULO: Record<Orcamento['status'], string> = {
   aberto: 'Aguardando resposta',
@@ -16,6 +17,7 @@ const paraLinha = (i: ItemOrcamento): Linha => ({ descricao: i.descricao, dente:
 
 /** Aba "Financeiro" da ficha do paciente: orçamentos, aprovação em parcelas e recebimentos. */
 export function Orcamentos({ pacienteId }: { pacienteId: number }) {
+  const { pode } = usePermissaoFinanceiro(); // secretária sem autorização do dentista: só vê
   const [lista, setLista] = useState<Orcamento[] | null>(null);
   const [editando, setEditando] = useState<{ orc?: Orcamento; linhas: Linha[] } | null>(null);
   const [aprovando, setAprovando] = useState<Orcamento | null>(null);
@@ -77,14 +79,18 @@ export function Orcamentos({ pacienteId }: { pacienteId: number }) {
 
   return (
     <div className="orcamentos">
-      <div className="orc-acoes">
-        <button type="button" className="botao" onClick={() => void novo(true)}>
-          Orçamento do odontograma
-        </button>
-        <button type="button" className="botao secundario" onClick={() => void novo(false)}>
-          Orçamento em branco
-        </button>
-      </div>
+      {pode ? (
+        <div className="orc-acoes">
+          <button type="button" className="botao" onClick={() => void novo(true)}>
+            Orçamento do odontograma
+          </button>
+          <button type="button" className="botao secundario" onClick={() => void novo(false)}>
+            Orçamento em branco
+          </button>
+        </div>
+      ) : (
+        <p className="aviso pequeno">{AVISO_SEM_PERMISSAO}</p>
+      )}
       {erro && (
         <p className="erro" role="alert">
           {erro}
@@ -145,16 +151,20 @@ export function Orcamentos({ pacienteId }: { pacienteId: number }) {
                       {p.pago_em ? (
                         <span className="parc-pago">
                           Pago em {dataCurta(p.pago_em)} ({FORMAS[p.forma ?? ''] ?? p.forma}){' '}
-                          <button type="button" className="link pequeno" onClick={() => void estornar(p)}>
-                            Estornar
-                          </button>
+                          {pode && (
+                            <button type="button" className="link pequeno" onClick={() => void estornar(p)}>
+                              Estornar
+                            </button>
+                          )}
                         </span>
                       ) : p.cancelada ? (
                         <span className="muted">Cancelada</span>
-                      ) : (
+                      ) : pode ? (
                         <button type="button" className="botao pequeno-botao" onClick={() => setPagando(p)}>
                           {atrasada ? 'Atrasada · Receber' : 'Receber'}
                         </button>
+                      ) : (
+                        <span className={atrasada ? 'erro pequeno' : 'muted pequeno'}>{atrasada ? 'Atrasada' : 'Em aberto'}</span>
                       )}
                     </li>
                   );
@@ -163,7 +173,7 @@ export function Orcamentos({ pacienteId }: { pacienteId: number }) {
             </>
           )}
 
-          <div className="orc-rodape">
+          {pode && <div className="orc-rodape">
             {o.status === 'aberto' && (
               <>
                 <button type="button" className="botao" onClick={() => setAprovando(o)}>
@@ -187,7 +197,7 @@ export function Orcamentos({ pacienteId }: { pacienteId: number }) {
                 Cancelar tratamento
               </button>
             )}
-          </div>
+          </div>}
           </div>
           )}
         </article>
