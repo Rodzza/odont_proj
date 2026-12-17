@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import auditar, usuario_atual
+from ..lgpd import exige_dentista
 from ..models import Dente, Evolucao, ItemOrcamento, Orcamento, Paciente, Parcela, Procedimento, Usuario
 from ..schemas import (
     Aprovacao,
@@ -310,22 +311,25 @@ def _tratamento(db: Session, u: Usuario, item_id: int) -> ItemOrcamento:
 
 
 @router.post("/tratamentos/{item_id}/finalizar", response_model=TratamentoOut)
-def finalizar(item_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def finalizar(item_id: int, request: Request, u: Usuario = Depends(exige_dentista), db: Session = Depends(get_db)):
     """Marca como feito e registra a anotação na evolução clínica (que não se apaga)."""
     i = _tratamento(db, u, item_id)
     if i.feito:
         raise HTTPException(status.HTTP_409_CONFLICT, "Este tratamento já foi finalizado.")
     i.feito, i.feito_em = True, datetime.now(timezone.utc)
     texto = f"Tratamento finalizado: {i.descricao}" + (f" (faces {i.faces})" if i.faces else "")
-    db.add(Evolucao(clinica_id=u.clinica_id, paciente_id=i.paciente_id, usuario_id=u.id, texto=texto, dentes=str(i.dente) if i.dente else None))
+    evo = Evolucao(clinica_id=u.clinica_id, paciente_id=i.paciente_id, usuario_id=u.id, texto=texto, dentes=str(i.dente) if i.dente else None)
+    db.add(evo)
     auditar(db, u, "finalizar", "tratamento", i.id, request)
     db.commit()
     db.refresh(i)
-    return _tratamento_out(i, _autores(db, u))
+    out = _tratamento_out(i, _autores(db, u))
+    out.evolucao_id = evo.id  # a tela oferece colher a assinatura do paciente nessa anotação
+    return out
 
 
 @router.post("/tratamentos/{item_id}/reabrir", response_model=TratamentoOut)
-def reabrir(item_id: int, request: Request, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+def reabrir(item_id: int, request: Request, u: Usuario = Depends(exige_dentista), db: Session = Depends(get_db)):
     """Desfaz o "finalizado" por engano. A anotação na evolução continua; registre uma correção lá se precisar."""
     i = _tratamento(db, u, item_id)
     if not i.feito:

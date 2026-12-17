@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, type Tratamento } from '../lib/api';
-import { Evolucao } from './Evolucao';
+import { usePaciente } from '../lib/usePaciente';
+import { ColherAssinatura } from '../components/ColherAssinatura';
+import { Evolucao, ResumoEvolucao, type Entrada } from './Evolucao';
 
 /** Aba "Tratamentos": o que falta fazer (dos orçamentos aprovados e avulsos) e, ao lado, as evoluções. */
 export function Tratamentos({ pacienteId }: { pacienteId: number }) {
@@ -25,6 +27,8 @@ function ListaTratamentos({ pacienteId }: { pacienteId: number }) {
   const [itens, setItens] = useState<Tratamento[] | null>(null);
   const [novo, setNovo] = useState(false);
   const [erro, setErro] = useState('');
+  const [assinar, setAssinar] = useState<Entrada | null>(null);
+  const paciente = usePaciente(pacienteId);
 
   const carregar = useCallback(() => {
     api<Tratamento[]>(`/pacientes/${pacienteId}/tratamentos?finalizados=${finalizados}`).then(setItens).catch((e: Error) => setErro(e.message));
@@ -34,8 +38,13 @@ function ListaTratamentos({ pacienteId }: { pacienteId: number }) {
   const mudar = async (t: Tratamento, acao: 'finalizar' | 'reabrir') => {
     setErro('');
     try {
-      await api(`/tratamentos/${t.id}/${acao}`, { method: 'POST' });
+      const r = await api<Tratamento & { evolucao_id?: number | null }>(`/tratamentos/${t.id}/${acao}`, { method: 'POST' });
       carregar();
+      // Finalizou: a anotação foi para a evolução; oferece colher a assinatura do paciente nela.
+      if (acao === 'finalizar' && r.evolucao_id) {
+        const evolucoes = await api<Entrada[]>(`/pacientes/${pacienteId}/evolucoes`);
+        setAssinar(evolucoes.find((e) => e.id === r.evolucao_id) ?? null);
+      }
     } catch (e) {
       setErro((e as Error).message);
     }
@@ -95,7 +104,19 @@ function ListaTratamentos({ pacienteId }: { pacienteId: number }) {
           Adicionar tratamento
         </button>
       )}
-      <p className="muted pequeno">Ao finalizar, o tratamento é anotado na evolução do paciente.</p>
+      <p className="muted pequeno">Ao finalizar, o tratamento é anotado na evolução do paciente e você pode colher a assinatura dele na hora.</p>
+      {assinar && paciente && (
+        <ColherAssinatura
+          documento="evolucao"
+          caminho={`/evolucoes/${assinar.id}/assinatura`}
+          titulo="Assinatura do paciente no procedimento"
+          paciente={paciente}
+          onFechar={() => setAssinar(null)}
+          onAssinado={() => setAssinar(null)}
+        >
+          <ResumoEvolucao e={assinar} />
+        </ColherAssinatura>
+      )}
       {novo && (
         <NovoTratamento
           pacienteId={pacienteId}

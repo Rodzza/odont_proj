@@ -1,0 +1,15 @@
+.banner-cookies {
+  position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 60; max-width: 760px; margin: 0 auto;
+  display: grid; gap: 12px; padding: 16px 18px; background: var(--branco); border-radius: var(--raio);
+  box-shadow: 0 12px 40px -12px rgba(15, 76, 74, 0.45); border: 1px solid var(--linha);
+}
+.banner-cookies p { margin: 6px 0 0; font-size: 0.92rem; line-height: 1.45; }
+.banner-cookies a { color: var(--jaleco); font-weight: 600; }
+.banner-cookies-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.banner-cookies-acoes .botao { min-height: 42px; flex: 1 1 160px; }
+.banner-cookies-opcoes { border: 0; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; font-size: 0.9rem; }
+.banner-cookies-opcoes label { display: flex; gap: 8px; align-items: flex-start; }
+.banner-cookies-opcoes input { margin-top: 3px; width: 18px; height: 18px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* No celular a barra de baixo do app fica por cima de 12px; o aviso sobe junto. */
+@media (max-width: 699px) { .banner-cookies { bottom: calc(76px + env(safe-area-inset-bottom)); } }
