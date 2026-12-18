@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     # Limite de custo: chamadas de IA por consultório a cada 24 h (triagem, chat, resumo, leitura, busca, secretária).
     ia_limite_diario: int = 150
 
+    # Teto geral de requisições por IP por minuto, em toda a API (0 desliga). Uma tela do sistema faz
+    # poucas chamadas; 240/min só pega robô. O Cloudflare pode ter um teto próprio na frente.
+    limite_por_minuto: int = 240
+    # Segredo que o Cloudflare manda no cabeçalho X-DentFlow-Origem (ver README). Vazio = desligado.
+    # Ligado, quem chamar direto o endereço .onrender.com (pulando o Cloudflare) leva 403.
+    segredo_origem: str = ""
+
     @property
     def origens(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.frontend_url.split(",") if o.strip()]

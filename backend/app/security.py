@@ -122,7 +122,15 @@ def ip_cliente(request, confiar_proxy: bool) -> str:
     Atrás do proxy do Render (`confiar_proxy`), usa o ÚLTIMO IP do X-Forwarded-For — o que o próprio
     proxy acrescenta, igual ao endereço real do cliente. IPs que o cliente injeta à esquerda do
     cabeçalho são ignorados, então girar o X-Forwarded-For não dribla o limite. Sem proxy confiável,
-    usa o endereço da conexão e ignora o cabeçalho (que seria totalmente forjável)."""
+    usa o endereço da conexão e ignora o cabeçalho (que seria totalmente forjável).
+
+    Com o Cloudflare na frente (SEGREDO_ORIGEM definido), o último IP do X-Forwarded-For é o do
+    servidor do Cloudflare, compartilhado por muitos clientes. Aí vale o CF-Connecting-IP, que o
+    Cloudflare sempre sobrescreve, e a trava OrigemCloudflare garante que a requisição passou por ele."""
+    if settings().segredo_origem:
+        cf = request.headers.get("cf-connecting-ip", "").strip()
+        if cf:
+            return cf
     if confiar_proxy:
         xff = request.headers.get("x-forwarded-for")
         if xff:

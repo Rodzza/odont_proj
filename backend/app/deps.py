@@ -35,7 +35,7 @@ def usuario_atual(
     if not cred:
         raise erro
     dados = ler_token(cred.credentials)
-    if not dados:
+    if not dados or dados.get("typ"):  # só sessão; desafio de 2FA (ou outro tipo) não entra
         raise erro
     u = db.get(Usuario, int(dados["sub"]))
     if not u or not u.ativo or u.clinica_id != dados.get("cli"):

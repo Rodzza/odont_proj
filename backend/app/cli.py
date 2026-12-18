@@ -186,6 +186,24 @@ def ligar_modulo(clinica: str, modulo: str, ativo: bool = True) -> None:
         db.commit()
 
 
+def desligar_2fa(email: str) -> None:
+    """Suporte: só depois de conferir a identidade da pessoa (ela perdeu o celular e os códigos)."""
+    from .deps import invalidar_sessoes
+    from .dois_fatores import DoisFatores
+
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        u = db.scalar(select(Usuario).where(Usuario.email == email.strip().lower()))
+        if not u:
+            raise ValueError(f"Não existe usuário com o e-mail {email}.")
+        reg = db.get(DoisFatores, u.id)
+        if not reg:
+            raise ValueError(f"{email} não tem verificação em duas etapas.")
+        db.delete(reg)
+        invalidar_sessoes(db, u.id)
+        db.commit()
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -211,7 +229,16 @@ def main() -> None:
     m.add_argument("--clinica", required=True)
     m.add_argument("--modulo", required=True)
     m.add_argument("--desligar", action="store_true")
+    d2 = sub.add_parser("desligar-2fa", help="desliga a verificação em duas etapas de quem perdeu o celular")
+    d2.add_argument("--email", required=True)
     a = p.parse_args()
+    if a.cmd == "desligar-2fa":
+        try:
+            desligar_2fa(a.email)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(f"Pronto: verificação em duas etapas desligada para {a.email}. Ela entra só com a senha e pode ligar de novo.")
+        return
     if a.cmd == "modulo":
         try:
             ligar_modulo(a.clinica, a.modulo, not a.desligar)

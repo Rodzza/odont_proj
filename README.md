@@ -175,6 +175,28 @@ key (que fica só no servidor), e cada abertura passa pela API com login e audit
 - `--proxy-headers`/`--forwarded-allow-ips` para o IP do cliente chegar correto (usado no freio de login);
 - `--no-access-log` para o nome/CPF digitado na busca de pacientes (`GET /pacientes?busca=…`) **não** cair no log de acesso do servidor — dado sensível de saúde não deve ficar em log (LGPD). A trilha de auditoria fica no banco, com controle de acesso.
 
+**Auditoria AppSec (17/12/2026):**
+- **Verificação em duas etapas (2FA)**, opcional por usuário: menu **Segurança** → ligar → ler o QR Code no
+  Google Authenticator/Authy → digitar o código. Gera 8 códigos de recuperação (uso único, guardados só como
+  hash). Com ela ligada, a senha certa só devolve um desafio de 5 min; a sessão sai em `POST /auth/2fa/entrar`.
+  Código não vale duas vezes; 5 erros = espera de 15 min. Perdeu o celular e os códigos:
+  `python -m app.cli desligar-2fa --email x` (só depois de conferir a identidade).
+- **Teto geral por IP**: `LIMITE_POR_MINUTO` (padrão 240; 0 desliga), em toda a API menos `/health`.
+- **Trava do Cloudflare**: com `SEGREDO_ORIGEM` definido, a API só aceita requisição com o cabeçalho
+  `X-DentFlow-Origem` igual ao segredo (posto por uma regra do Cloudflare). Chamada direta ao `.onrender.com`
+  leva 403 (menos `/health` e `/stripe/webhook`). Nesse modo o IP do cliente vem do `CF-Connecting-IP`.
+  **Só defina a variável depois que o site já estiver chamando a API pelo domínio do Cloudflare.**
+- **CSP completa** no site: montada no build em `vite.config.ts` com o endereço de `VITE_API_URL` (vai numa
+  `<meta>` do `index.html`, vale na Vercel e no Cloudflare Pages). Cabeçalhos fixos em `vercel.json` e
+  `public/_headers` (Cloudflare Pages).
+- **Não há painel administrativo web**: tarefas de suporte (CRO, plano, reembolso, 2FA) são pela linha de
+  comando `python -m app.cli` no Shell do Render, que já exige acesso à conta do Render. Rota nova de admin,
+  se um dia existir, precisa de login + checagem de papel no servidor (como `lgpd.exige_dentista`).
+- **Dependências**: `.github/dependabot.yml` (pip, npm e GitHub Actions, toda segunda) e job
+  "Dependências vulneráveis" no CI (`pip-audit` + `npm audit --omit=dev`). Na mão:
+  `cd backend && pip install pip-audit && pip-audit -r requirements.txt` e
+  `cd frontend && npm audit --omit=dev && npm audit fix`.
+
 O freio de login fica em memória — serve para **uma** instância; com mais de uma, mover para um store compartilhado (tabela no Postgres ou Redis). Se adicionar o Sentry, configure o scrubbing de PII (nomes, CPF, e-mail) antes de enviar eventos.
 
 ## Rodando localmente

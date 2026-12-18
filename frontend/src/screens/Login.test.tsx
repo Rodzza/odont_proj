@@ -31,6 +31,30 @@ describe('Login (interface)', () => {
     await vi.waitFor(() => expect(onEntrar).toHaveBeenCalledWith({ token: 't', nome: 'Dra. Ana', clinica: 'Sorriso' }));
   });
 
+  it('pede o código quando a verificação em duas etapas está ligada', async () => {
+    const chamadas: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      const u = String(url);
+      chamadas.push(u);
+      if (u.endsWith('/health')) return resposta(200, { ok: true });
+      if (u.endsWith('/auth/login')) return resposta(200, { precisa_2fa: true, desafio: 'desafio-123' });
+      expect(JSON.parse(String(init?.body))).toEqual({ desafio: 'desafio-123', codigo: '123456' });
+      return resposta(200, { token: 't2', nome: 'Dra. Ana', clinica: 'Sorriso' });
+    });
+    const user = userEvent.setup();
+    const onEntrar = vi.fn();
+    render(<Login onEntrar={onEntrar} />);
+    await user.type(screen.getByLabelText('E-mail'), 'ana@consultorio.com');
+    await user.type(screen.getByLabelText('Senha'), 'SenhaForte123');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByRole('heading', { name: 'Verificação em duas etapas' })).toBeInTheDocument();
+    expect(onEntrar).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Código'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Confirmar código' }));
+    await vi.waitFor(() => expect(onEntrar).toHaveBeenCalledWith({ token: 't2', nome: 'Dra. Ana', clinica: 'Sorriso' }));
+    expect(chamadas.some((c) => c.endsWith('/auth/2fa/entrar'))).toBe(true);
+  });
+
   it('botão desabilitado sem e-mail e senha', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => resposta(200, { ok: true }));
     render(<Login onEntrar={() => {}} />);

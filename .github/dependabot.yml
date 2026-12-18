@@ -1,0 +1,27 @@
+# Dependabot: abre PR sozinho quando sai atualização (principalmente de segurança) das bibliotecas.
+# Para receber também os alertas: GitHub → Settings → Code security → ligar "Dependabot alerts"
+# e "Dependabot security updates".
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: America/Sao_Paulo }
+    open-pull-requests-limit: 5
+    labels: [dependencias, backend]
+    groups:
+      backend-pequenas:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: America/Sao_Paulo }
+    open-pull-requests-limit: 5
+    labels: [dependencias, frontend]
+    groups:
+      frontend-pequenas:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    labels: [dependencias]

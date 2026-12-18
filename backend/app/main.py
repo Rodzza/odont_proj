@@ -18,6 +18,8 @@ from . import models_especialidades  # noqa: F401  (tabelas das especialidades e
 from .routers import ortodontia
 from .ia import vetores  # registra a tabela trecho_vetor
 from .routers import ia
+from .routers import dois_fatores  # verificação em duas etapas (TOTP)
+from .protecao import LimitePorIP, OrigemCloudflare
 
 
 def criar_app() -> FastAPI:
@@ -33,6 +35,10 @@ def criar_app() -> FastAPI:
         title=f"{cfg.app_name} API", docs_url=None if prod else "/docs", redoc_url=None,
         openapi_url=None if prod else "/openapi.json",
     )
+    # Adicionados ANTES do CORS para ficarem por dentro dele: o 429/403 sai com o cabeçalho de CORS
+    # e a tela consegue mostrar a mensagem em vez de "sem conexão".
+    app.add_middleware(LimitePorIP, por_minuto=cfg.limite_por_minuto, confiar_proxy=cfg.atras_de_proxy)
+    app.add_middleware(OrigemCloudflare, segredo=cfg.segredo_origem)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.origens,
@@ -71,6 +77,7 @@ def criar_app() -> FastAPI:
     for r in (prontuario.router, periodontograma.router, consentimento.router, ortodontia.router, ia.router_clinico, ia.router_historico):
         app.include_router(r, dependencies=[Depends(exige_dentista)])
 
+    app.include_router(dois_fatores.router)
     app.include_router(cadastro.router)
     app.include_router(permissoes.router)
 

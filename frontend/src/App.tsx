@@ -6,7 +6,7 @@ import { Rodape } from './components/Rodape';
 import { Tour } from './components/Tour';
 import { MenuLateral, type ItemMenu } from './components/MenuLateral';
 import { DicaUpgrade } from './components/Upgrade';
-import { IconeAgenda, IconeAjuda, IconeFinanceiro, IconeInicio, IconePacientes, IconePlano } from './components/icones';
+import { IconeAgenda, IconeAjuda, IconeFinanceiro, IconeInicio, IconePacientes, IconePlano, IconeSeguranca } from './components/icones';
 import { marcarTourVisto, passosDoTour } from './lib/ajuda';
 import { api, lerLogo, lerSessao, quandoSessaoExpirar, salvarSessao, type Sessao } from './lib/api';
 import { lerPerfil, salvarPerfil, type Etapa, type Perfil } from './lib/onboarding';
@@ -23,10 +23,11 @@ import { Onboarding } from './screens/Onboarding';
 import { Pacientes } from './screens/Pacientes';
 import { Assistente } from './screens/Secretaria';
 import { Plano } from './screens/Plano';
+import { Seguranca } from './screens/Seguranca';
 
 export const APP_NOME = 'DentFlow';
 
-type Aba = 'inicio' | 'agenda' | 'pacientes' | 'financeiro' | 'plano' | 'ajuda' | 'secretaria';
+type Aba = 'inicio' | 'agenda' | 'pacientes' | 'financeiro' | 'plano' | 'ajuda' | 'secretaria' | 'seguranca';
 
 /** Itens do menu. No celular, Plano e Ajuda ficam dentro de "Menu" para a barra de baixo não apertar. */
 function itensMenu(comInicio: boolean, comIA: boolean): ItemMenu<Aba>[] {
@@ -38,6 +39,7 @@ function itensMenu(comInicio: boolean, comIA: boolean): ItemMenu<Aba>[] {
     // Assistente (secretária com IA): recurso do plano Clínica.
     ...(comIA ? [{ id: 'secretaria' as const, rotulo: 'Assistente', Icone: IconeSecretaria }] : []),
     { id: 'plano', rotulo: 'Plano', Icone: IconePlano },
+    { id: 'seguranca', rotulo: 'Segurança', Icone: IconeSeguranca },
     { id: 'ajuda', rotulo: 'Ajuda', Icone: IconeAjuda },
   ];
   return comInicio ? itens : itens.filter((i) => i.id !== 'inicio');
@@ -263,6 +265,7 @@ function Logado({ sessao, aba, setAba, sair, retorno }: { sessao: Sessao; aba: A
           {aba === 'financeiro' && <Financeiro clinica={sessao.clinica} painel={temRecurso(plano, 'painel_financeiro')} materiais={temRecurso(plano, 'materiais')} />}
           {aba === 'secretaria' && temRecurso(plano, 'ia') && <Assistente secretaria={sessao.papel === 'secretaria'} aoAbrirPaciente={abrirFicha} />}
           {aba === 'plano' && <Plano plano={plano} aoMudar={recarregar} retorno={retorno} secretaria={sessao.papel === 'secretaria'} />}
+          {aba === 'seguranca' && <Seguranca />}
           {aba === 'ajuda' && <Ajuda plano={plano} aoRever={() => setTour(true)} aoVerPlanos={() => setAba('plano')} />}
           </ProtecaoTela>
           <Rodape compacto />
